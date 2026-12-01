@@ -1,5 +1,7 @@
 use crate::error::USTBLResult;
-use crate::launcher_config::commands::retrieve_custom_background_list;
+use crate::launcher_config::commands::{
+  clear_cache_records_older_than, retrieve_custom_background_list,
+};
 use crate::launcher_config::models::{BasicInfo, GameConfig, GameDirectory, LauncherConfig};
 use crate::partial::{PartialAccess, PartialUpdate};
 use crate::utils::fs::calculate_sha256;
@@ -9,7 +11,7 @@ use rand::Rng;
 use std::fs;
 use std::path::{PathBuf, MAIN_SEPARATOR};
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Manager};
 
@@ -151,33 +153,16 @@ pub async fn auto_clear_download_cache(app: &AppHandle) -> USTBLResult<()> {
     let value = config.lock()?.download.cache.directory.clone();
     value
   };
-  let now = SystemTime::now();
   let retention = Duration::from_secs(DOWNLOAD_CACHE_RETENTION_DAYS * 24 * 60 * 60);
-  let mut entries = match tokio::fs::read_dir(&cache_dir).await {
-    Ok(entries) => entries,
-    Err(_) => return Ok(()),
-  };
-  while let Some(entry) = entries.next_entry().await? {
-    let metadata = match entry.metadata().await {
-      Ok(metadata) => metadata,
-      Err(_) => continue,
-    };
-    if !metadata.is_file() {
-      continue;
-    }
-    let is_stale = metadata
-      .modified()
-      .ok()
-      .and_then(|modified| now.duration_since(modified).ok())
-      .is_some_and(|age| age > retention);
-    if is_stale {
-      if let Err(error) = tokio::fs::remove_file(entry.path()).await {
-        log::warn!(
-          "Failed to remove stale download cache entry {:?}: {}",
-          entry.path(),
-          error
-        );
-      }
+  // Only remove stale launcher download records and the files they track, so a
+  // user-chosen folder (such as Downloads) never loses unrelated personal files.
+  if let Err(error) = clear_cache_records_older_than(&cache_dir, Some(retention)) {
+    if error.kind() != std::io::ErrorKind::NotFound {
+      log::warn!(
+        "Failed to auto-clear download cache {:?}: {}",
+        cache_dir,
+        error
+      );
     }
   }
   Ok(())
