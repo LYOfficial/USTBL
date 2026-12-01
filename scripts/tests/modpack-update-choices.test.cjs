@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const ts = require("typescript");
+const { locate } = require("./helpers/source.cjs");
 
 // Transpile the TS module on the fly; it only imports a type, so no runtime
 // dependencies need stubbing.
@@ -134,10 +135,7 @@ test("an unanswered conflict defaults to the new version, same as the backend", 
     choiceOf({ "mods/b.jar": "keepLocal" }, "mods/b.jar"),
     "keepLocal"
   );
-  const backend = fs.readFileSync(
-    path.join(__dirname, "../../src-tauri/src/instance/modpack_update/diff.rs"),
-    "utf8"
-  );
+  const { source: backend } = locate("pub enum ConflictChoice");
   assert.match(
     backend,
     /pub enum ConflictChoice \{\s*KeepLocal,\s*#\[default\]\s*TakeRemote,/

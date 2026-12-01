@@ -3,6 +3,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const ts = require("typescript");
+const {
+  allSources,
+  block,
+  locate,
+  rustFn,
+} = require("./helpers/source.cjs");
 
 function load(file, requireModule = () => ({})) {
   const module = { exports: {} };
@@ -152,13 +158,8 @@ test("launch busy errors are localized by the actual response handler and displa
 });
 
 test("launch checks registered update jobs inside UpdateGuard and updates retain engine staging reuse", () => {
-  const read = (file) =>
-    fs.readFileSync(path.join(__dirname, "../../", file), "utf8");
-  const launch = read("src-tauri/src/launch/commands.rs");
-  const step = launch.slice(
-    launch.indexOf("pub async fn select_suitable_jre"),
-    launch.indexOf("// Step 2:")
-  );
+  const launch = rustFn("select_suitable_jre");
+  const step = launch.slice(0, launch.indexOf("// Step 2:"));
   assert.ok(
     step.indexOf("UpdateGuard::while_idle") <
       step.indexOf(".while_no_modpack_update")
@@ -167,22 +168,17 @@ test("launch checks registered update jobs inside UpdateGuard and updates retain
     step.indexOf(".while_no_modpack_update(&instance_id") <
       step.indexOf("launching.push")
   );
-  const commands = read("src-tauri/src/instance/modpack_update/commands.rs");
-  const apply = commands.slice(
-    commands.indexOf("pub async fn apply_modpack_update("),
-    commands.indexOf("/// The modpack version the launcher already announced")
-  );
+  const apply = rustFn("apply_modpack_update");
   assert.match(apply, /register_modpack_update_group\(\s*&instance_id,/);
   assert.ok(
     apply.indexOf("register_modpack_update_group") <
       apply.indexOf("tauri::async_runtime::spawn")
   );
-  assert.doesNotMatch(commands, /discard_update_staging/);
-  const engine = read("src-tauri/src/instance/modpack_update/apply.rs");
-  assert.doesNotMatch(engine, /discard_update_staging/);
-  assert.match(
-    engine,
-    /meta\.version_id == request\.remote\.version_id && meta\.plan_hash == request\.plan_hash/
+  assert.doesNotMatch(allSources("rust"), /discard_update_staging/);
+  assert.ok(
+    locate(
+      "meta.version_id == request.remote.version_id && meta.plan_hash == request.plan_hash"
+    )
   );
 });
 
@@ -361,16 +357,10 @@ test("failed update cards reopen the planner, never offer download retry or inst
   assert.match(source, /openSharedModal\("update-modpack",/);
   assert.match(source, /DownloadTasksPage.recheckUpdate/);
   assert.match(source, /!isModpackTransferGroup\(group.taskGroup\)/);
-  const modal = fs.readFileSync(
-    path.join(
-      __dirname,
-      "../../src/components/modals/update-modpack-modal.tsx"
-    ),
-    "utf8"
-  );
-  const apply = modal.slice(
-    modal.indexOf("const handleApply"),
-    modal.indexOf("const handleRollback")
+  const apply = block(
+    locate("const handleApply =", "frontend").source,
+    "const handleApply =",
+    "("
   );
   assert.match(apply, /modalProps.onClose\(\)/);
   assert.doesNotMatch(

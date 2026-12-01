@@ -1,12 +1,7 @@
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const test = require("node:test");
 const ts = require("typescript");
-
-function read(file) {
-  return fs.readFileSync(path.join(__dirname, "../../", file), "utf8");
-}
+const { read, block } = require("./helpers/source.cjs");
 
 const partialExports = {};
 new Function(
@@ -40,10 +35,7 @@ test("the second shaderpack accordion reads and writes index one", () => {
 
 test("world-list failure clears worlds, not resource packs", () => {
   const source = read("src/contexts/instance.tsx");
-  const worldReader = source.slice(
-    source.indexOf("const handleRetrieveWorldList"),
-    source.indexOf("const handleRetrieveLocalModList")
-  );
+  const worldReader = block(source, "const handleRetrieveWorldList =", "(");
   assert.match(worldReader, /setWorlds\(\[\]\)/);
   assert.doesNotMatch(worldReader, /setResourcePacks/);
 });

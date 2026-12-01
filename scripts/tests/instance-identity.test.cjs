@@ -107,9 +107,9 @@ test("every instance creation entry checks the folder first", () => {
     const create = source.indexOf("InstanceService.createInstance(");
     assert.ok(check !== -1 && check < create, file);
     assert.match(source, /\{folderConflictDialog\}/, file);
-    assert.doesNotMatch(
-      source.slice(create, create + 80),
-      /\bname,/,
+    assert.match(
+      source,
+      /InstanceService\.createInstance\(\s*[\w.]+,\s*folder,/,
       `${file} must create with the resolved folder`
     );
   }

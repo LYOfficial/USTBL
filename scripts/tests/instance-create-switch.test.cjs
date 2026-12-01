@@ -1,20 +1,9 @@
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const test = require("node:test");
+const { rustFn } = require("./helpers/source.cjs");
 
-const source = fs.readFileSync(
-  path.join(__dirname, "../../src-tauri/src/instance/commands.rs"),
-  "utf8"
-);
-const create = source.slice(
-  source.indexOf("pub async fn create_instance"),
-  source.indexOf("pub async fn finish_mod_loader_install")
-);
-const switchLoader = source.slice(
-  source.indexOf("pub(crate) async fn switch_mod_loader"),
-  source.indexOf("pub async fn retrieve_modpack_meta_info")
-);
+const create = rustFn("create_instance");
+const switchLoader = rustFn("switch_mod_loader");
 
 test("instance creation registers before scheduling and cancels a failed queue", () => {
   const register = create.indexOf("register_created_campus_instance");

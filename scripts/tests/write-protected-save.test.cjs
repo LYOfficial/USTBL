@@ -1,10 +1,6 @@
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const test = require("node:test");
-
-const root = path.join(__dirname, "../..");
-const read = (name) => fs.readFileSync(path.join(root, name), "utf8");
+const { read, allSources, locate, rustFn } = require("./helpers/source.cjs");
 
 test("only launcher and account saves turn protection into a logged no-op", () => {
   const storage = read("src-tauri/src/storage.rs");
@@ -20,10 +16,16 @@ test("only launcher and account saves turn protection into a logged no-op", () =
 });
 
 test("startup read protection is delivered once with the approved Q3 copy", () => {
-  const lib = read("src-tauri/src/lib.rs");
-  assert.match(lib, /take_startup_write_protected_files/);
-  assert.equal((lib.match(/record_write_protection\(/g) || []).length, 3);
-  const frontend = read("src/components/special/global-event-handler.tsx");
+  assert.ok(rustFn("take_startup_write_protected_files"));
+  // One definition and one call for each of the two files.
+  assert.equal(
+    (allSources("rust").match(/record_write_protection\(/g) || []).length,
+    3
+  );
+  const { source: frontend } = locate(
+    '"take_startup_write_protected_files"',
+    "frontend"
+  );
   assert.match(frontend, /take_startup_write_protected_files/);
   assert.ok(
     frontend.includes(

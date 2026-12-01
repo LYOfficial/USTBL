@@ -3,9 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const ts = require("typescript");
-
-const read = (file) =>
-  fs.readFileSync(path.join(__dirname, "../../", file), "utf8");
+const { read, registeredCommands } = require("./helpers/source.cjs");
 
 function load(file) {
   const module = { exports: {} };
@@ -96,8 +94,9 @@ test("the service calls the registered command with the plan hash", () => {
     service,
     /invoke\("modpack_update_file_diff", \{\s*instanceId,\s*planHash,\s*path,?\s*\}\)/
   );
-  assert.match(
-    read("src-tauri/src/lib.rs"),
-    /modpack_update::commands::modpack_update_file_diff/
+  assert.ok(
+    registeredCommands().some((command) =>
+      command.endsWith("::modpack_update_file_diff")
+    )
   );
 });

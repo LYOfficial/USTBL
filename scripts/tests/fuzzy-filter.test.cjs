@@ -1,12 +1,7 @@
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const test = require("node:test");
 const ts = require("typescript");
-
-function read(file) {
-  return fs.readFileSync(path.join(__dirname, "../../", file), "utf8");
-}
+const { read, locate, block } = require("./helpers/source.cjs");
 
 function load(file) {
   const module = { exports: {} };
@@ -120,11 +115,8 @@ test("the publish tree, update preview and local changes all use the shared filt
 });
 
 test("update preview filters the display, not the answers", () => {
-  const source = read("src/components/modals/update-modpack-modal.tsx");
-  const chooseAll = source.slice(
-    source.indexOf("const chooseAll"),
-    source.indexOf("// Display only")
-  );
+  const { source } = locate("const chooseAll =", "frontend");
+  const chooseAll = block(source, "const chooseAll =", "(");
   assert.match(chooseAll, /plan\.conflicts/);
   assert.doesNotMatch(chooseAll, /shownConflicts|fileQuery/);
 });

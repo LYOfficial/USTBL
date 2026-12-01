@@ -1,18 +1,11 @@
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const test = require("node:test");
-
-function read(file) {
-  return fs.readFileSync(path.join(__dirname, "../../", file), "utf8");
-}
+const { read, locate, registeredCommands } = require("./helpers/source.cjs");
 
 test("only the restricted resource-download entry is exposed over IPC", () => {
-  const commands = read("src-tauri/src/tasks/commands.rs");
-  const internal = commands.indexOf(
-    "pub async fn schedule_progressive_task_group"
-  );
-  assert.ok(internal >= 0);
+  const marker = "pub async fn schedule_progressive_task_group";
+  const { source: commands } = locate(marker);
+  const internal = commands.indexOf(marker);
   assert.ok(
     !commands.slice(0, internal).trimEnd().endsWith("#[tauri::command]")
   );
@@ -21,9 +14,13 @@ test("only the restricted resource-download entry is exposed over IPC", () => {
     /#\[tauri::command\]\s*pub async fn schedule_resource_download/
   );
 
-  const lib = read("src-tauri/src/lib.rs");
-  assert.match(lib, /commands::schedule_resource_download/);
-  assert.doesNotMatch(lib, /commands::schedule_progressive_task_group/);
+  const registered = registeredCommands();
+  assert.ok(registered.includes("tasks::commands::schedule_resource_download"));
+  assert.ok(
+    !registered.some((command) =>
+      command.endsWith("::schedule_progressive_task_group")
+    )
+  );
   assert.match(
     read("src/services/task.ts"),
     /invoke\("schedule_resource_download"/

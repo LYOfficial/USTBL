@@ -1,12 +1,7 @@
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const test = require("node:test");
 const ts = require("typescript");
-
-function read(file) {
-  return fs.readFileSync(path.join(__dirname, "../../", file), "utf8");
-}
+const { read, locate, block } = require("./helpers/source.cjs");
 
 function load(file, requireModule) {
   const module = { exports: {} };
@@ -118,21 +113,19 @@ test("the update dialog hands conflicts to memoized items with stable callbacks"
     /const chooseOne = useCallback\([\s\S]*?setChoices\(\(prev\)[\s\S]*?\[\]\s*\)/
   );
   // Choosing all is one state update, not one per conflict.
-  const chooseAll = modal.slice(
-    modal.indexOf("const chooseAll"),
-    modal.indexOf("const chooseOne")
+  const chooseAll = block(
+    locate("const chooseAll =", "frontend").source,
+    "const chooseAll =",
+    "("
   );
   assert.equal(chooseAll.match(/setChoices\(/g).length, 1);
 });
 
 test("a conflict without text blocks is one row, not a collapsible card", () => {
   const source = read("src/components/modpack-update-lists.tsx");
-  const item = source.slice(source.indexOf("export const ConflictItem"));
-  const wholeFile = item.slice(
-    item.indexOf("conflict.hunks.length === 0"),
-    item.indexOf("<DiffFile")
-  );
-  assert.ok(wholeFile.length > 0);
+  const item = block(source, "export const ConflictItem", "(");
+  const wholeFile = block(item, "if (conflict.hunks.length === 0)");
+  assert.match(wholeFile, /return \(/);
   assert.doesNotMatch(wholeFile, /DiffFile/);
   assert.match(wholeFile, /<ChoiceButtons/);
 });
@@ -146,9 +139,10 @@ test("the file-level answer sets every block and shows none when they differ", (
   );
   assert.match(source, /\? first\s*: null/);
   const modal = read("src/components/modals/update-modpack-modal.tsx");
-  const chooseMany = modal.slice(
-    modal.indexOf("const chooseMany"),
-    modal.indexOf("const [expandSignal")
+  const chooseMany = block(
+    locate("const chooseMany =", "frontend").source,
+    "const chooseMany =",
+    "("
   );
   assert.equal(chooseMany.match(/setChoices\(/g).length, 1);
   assert.match(modal, /onChooseMany=\{chooseMany\}/);

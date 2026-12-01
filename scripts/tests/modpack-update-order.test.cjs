@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const ts = require("typescript");
+const { locate } = require("./helpers/source.cjs");
 
 const root = path.join(__dirname, "../../");
 
@@ -43,10 +44,7 @@ const change = (p, extra = {}) => ({
 });
 
 test("the text extensions match the backend's list", () => {
-  const source = fs.readFileSync(
-    path.join(root, "src-tauri/src/instance/helpers/modpack/text.rs"),
-    "utf8"
-  );
+  const { source } = locate("TEXT_EXTENSIONS: &[&str]");
   const body = /TEXT_EXTENSIONS: &\[&str\] = &\[([^\]]*)\]/.exec(source)[1];
   const backend = [...body.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual([...order.TEXT_EXTENSIONS].sort(), backend.sort());

@@ -3,9 +3,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const ts = require("typescript");
+const { read, rustFn } = require("./helpers/source.cjs");
 
-const read = (file) =>
-  fs.readFileSync(path.join(__dirname, "../../", file), "utf8");
 function load(file, requireModule) {
   const module = { exports: {} };
   new Function(
@@ -189,11 +188,9 @@ test("tray requests and desktop quick launches still reach step-one backend reje
     modal,
     /LaunchServiceError.LaunchInstanceInstalling\) \{\s*toast\(\{\s*title: error.details/
   );
-  const rust = read("src-tauri/src/launch/commands.rs");
-  assert.ok(
-    rust.indexOf("let instance = launchable_instance(instance") <
-      rust.indexOf("load_json_async::<McClientInfo>")
-  );
+  const rust = rustFn("select_suitable_jre");
+  const guard = rust.indexOf("let instance = launchable_instance(instance");
+  assert.ok(guard >= 0 && guard < rust.indexOf("load_json_async::<McClientInfo>"));
 });
 
 test("all five locales provide the same readable reason for button hints and backend errors", () => {

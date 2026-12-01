@@ -1,12 +1,7 @@
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const test = require("node:test");
 const ts = require("typescript");
-
-function read(file) {
-  return fs.readFileSync(path.join(__dirname, "../../", file), "utf8");
-}
+const { read, block } = require("./helpers/source.cjs");
 
 function load(file) {
   const module = { exports: {} };
@@ -41,9 +36,13 @@ test("the update preview lists component changes and keeps the loader line for p
   assert.match(modal, /UpdateModpackModal\.plan\.componentChanges\.title/);
   assert.match(modal, /<VersionChangeRow/);
   // The loader change is the fallback of the same block, not a second line.
-  const block = modal.slice(
-    modal.indexOf("plan.componentChanges?.length ?"),
-    modal.indexOf("plan.restoreComponents &&")
+  const section = block(
+    modal,
+    "{(!!plan.componentChanges?.length || plan.loaderChange) &&",
+    "("
   );
-  assert.match(block, /plan\.loaderChange/);
+  assert.match(
+    section,
+    /plan\.componentChanges\?\.length \? \([\s\S]*\) : plan\.loaderChange \? \(\s*<VersionChangeRow/
+  );
 });
