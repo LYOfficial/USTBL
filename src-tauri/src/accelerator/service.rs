@@ -109,11 +109,19 @@ impl ResourceAccelerationService {
   }
 
   pub async fn stop(&mut self) -> USTBLResult<ResourceAccelerationStatus> {
+    let mut restore_error: Option<USTBLError> = None;
     if let Some(snapshot) = self.system_proxy.as_ref() {
-      restore_proxy(snapshot).map_err(|error| USTBLError(error.to_string()))?;
-      self.system_proxy = None;
-      if let Some(path) = self.recovery_path.take() {
-        let _ = std::fs::remove_file(path);
+      match restore_proxy(snapshot) {
+        Ok(()) => {
+          self.system_proxy = None;
+          if let Some(path) = self.recovery_path.take() {
+            let _ = std::fs::remove_file(path);
+          }
+        }
+        Err(error) => {
+          log::error!("Failed to restore Windows proxy during stop: {error}");
+          restore_error = Some(USTBLError(error.to_string()));
+        }
       }
     }
     if let Some(proxy) = self.browser_proxy.take() {
@@ -127,6 +135,9 @@ impl ResourceAccelerationService {
     }
     self.github_enabled = false;
     self.started_at = None;
+    if let Some(error) = restore_error {
+      return Err(error);
+    }
     log::info!("Resource acceleration stopped and Windows proxy restored");
     Ok(self.status())
   }

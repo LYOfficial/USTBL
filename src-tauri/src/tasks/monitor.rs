@@ -435,19 +435,18 @@ impl TaskMonitor {
 
   pub async fn background_process(&self) {
     loop {
-      let future = self.rx.recv_async().await.unwrap();
-      if self
-        .phs
-        .read()
-        .unwrap()
-        .get(&future.task_id)
-        .unwrap()
-        .read()
-        .unwrap()
-        .desc
-        .status
-        .is_cancelled()
-      {
+      let Ok(future) = self.rx.recv_async().await else {
+        break;
+      };
+      let is_cancelled = {
+        let phs = self.phs.read().unwrap();
+        match phs.get(&future.task_id) {
+          Some(handle) => handle.read().unwrap().desc.status.is_cancelled(),
+          // Group removal can drop the handle while a future is still queued.
+          None => true,
+        }
+      };
+      if is_cancelled {
         continue;
       }
       // Check if the task group is stopped before acquiring permit
@@ -468,20 +467,40 @@ impl TaskMonitor {
       }
 
       // Acquire permit before spawning the task
-      let permit = self.concurrency.clone().acquire_owned().await.unwrap();
+      let Ok(permit) = self.concurrency.clone().acquire_owned().await else {
+        break;
+      };
+
+      // Re-check after acquiring the permit so a group stopped while we were
+      // waiting does not hold a concurrency slot while sleeping.
+      if let Some(ref task_group) = future.task_group {
+        let is_stopped = self
+          .group_map
+          .read()
+          .unwrap()
+          .get(task_group)
+          .map(|g| g.status == GEventStatus::Stopped)
+          .unwrap_or(false);
+        if is_stopped {
+          drop(permit);
+          self.stopped_futures.lock().unwrap().push(future);
+          continue;
+        }
+      }
 
       let tasks = self.tasks.clone();
       let group_map = self.group_map.clone();
       let app = self.app_handle.clone();
+      let concurrency = self.concurrency.clone();
 
       self.tasks.lock().unwrap().insert(
         future.task_id,
         tauri::async_runtime::spawn(async move {
-          // Move the permit into the spawned task
-          let _permit = permit;
+          // Move the permit into the spawned task; release it while stopped so
+          // paused groups cannot starve other running groups.
+          let mut _permit = Some(permit);
 
           if let Some(task_group) = future.task_group.clone() {
-            // Wait for the task group to be resumed if it is stopped
             loop {
               let is_stopped = group_map
                 .read()
@@ -490,8 +509,17 @@ impl TaskMonitor {
                 .map(|g| g.status == GEventStatus::Stopped)
                 .unwrap_or(false);
               if !is_stopped {
+                if _permit.is_none() {
+                  let Ok(reacquired) = concurrency.clone().acquire_owned().await else {
+                    tasks.lock().unwrap().remove(&future.task_id);
+                    return;
+                  };
+                  _permit = Some(reacquired);
+                  continue;
+                }
                 break;
               }
+              _permit = None;
               tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             }
           }
