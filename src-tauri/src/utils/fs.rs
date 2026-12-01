@@ -96,9 +96,11 @@ pub fn ensure_no_reparse_point(root: &Path, path: &Path) -> io::Result<()> {
   let mut current = root.to_path_buf();
   for component in relative.components() {
     current.push(component);
-    let is_reparse = fs::symlink_metadata(&current)
-      .map(|metadata| metadata.file_type().is_symlink())
-      .unwrap_or(false);
+    let is_reparse = match fs::symlink_metadata(&current) {
+      Ok(metadata) => metadata.file_type().is_symlink(),
+      Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+      Err(error) => return Err(error),
+    };
     if is_reparse {
       log::warn!(
         "Refused a path through a reparse point: {}",

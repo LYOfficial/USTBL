@@ -176,13 +176,17 @@ impl ModpackManifest for ModrinthManifest {
 
   fn get_mod_loader_type_version(&self) -> USTBLResult<(ModLoaderType, String)> {
     for (key, val) in &self.dependencies {
-      match key.as_str() {
+      let loader = match key.as_str() {
         "minecraft" => continue,
-        "forge" => return Ok((ModLoaderType::Forge, val.to_string())),
-        "fabric-loader" => return Ok((ModLoaderType::Fabric, val.to_string())),
-        "neoforge" => return Ok((ModLoaderType::NeoForge, val.to_string())),
+        "forge" => ModLoaderType::Forge,
+        "fabric-loader" => ModLoaderType::Fabric,
+        "neoforge" => ModLoaderType::NeoForge,
         _ => return Err(InstanceError::UnsupportedModLoader.into()),
+      };
+      if !is_safe_loader_version(val) {
+        return Err(InstanceError::ModpackManifestParseError.into());
       }
+      return Ok((loader, val.to_string()));
     }
     Err(InstanceError::ModpackManifestParseError.into())
   }
@@ -209,6 +213,14 @@ impl ModpackManifest for ModrinthManifest {
     // top of it. `server-overrides/` never applies to a client.
     vec!["overrides".to_string(), "client-overrides".to_string()]
   }
+}
+
+fn is_safe_loader_version(version: &str) -> bool {
+  !version.is_empty()
+    && version != "."
+    && version != ".."
+    && !version.contains("..")
+    && !version.contains(['/', '\\', ':', '\0'])
 }
 
 #[cfg(test)]
@@ -425,6 +437,18 @@ mod tests {
       assert!(
         pack.download_params(Path::new("inst")).is_err(),
         "expected path to be rejected: {bad}"
+      );
+    }
+  }
+
+  #[test]
+  fn unsafe_loader_versions_in_dependencies_are_rejected() {
+    for bad in ["../../evil", "47.4.0/../../x", r"47\evil", "47:evil", ""] {
+      let mut pack = manifest(serde_json::json!([]));
+      pack.dependencies.insert("forge".into(), bad.into());
+      assert!(
+        pack.get_mod_loader_type_version().is_err(),
+        "expected loader version to be rejected: {bad}"
       );
     }
   }

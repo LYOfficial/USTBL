@@ -35,9 +35,13 @@ const SYNC_LOCAL_FIELDS: &[&str] = &[
   "global_game_config.advanced.custom_commands.precall_command",
   "global_game_config.advanced.custom_commands.post_exit_command",
   "global_game_config.advanced.custom_commands.wrapper_launcher",
+  "global_game_config.advanced.custom_commands.minecraft_argument",
   "global_game_config.advanced.jvm.args",
+  "global_game_config.advanced.jvm.environment_variable",
   "download.proxy",
   "download.cache.directory",
+  "basic_info",
+  "mocked",
 ];
 
 const BACKGROUND_EXTENSIONS: [&str; 5] = ["jpg", "jpeg", "png", "gif", "webp"];
@@ -568,7 +572,16 @@ mod sync_config_tests {
       .advanced
       .custom_commands
       .wrapper_launcher = "wrapper".into();
+    config
+      .global_game_config
+      .advanced
+      .custom_commands
+      .minecraft_argument = "--demo".into();
     config.global_game_config.advanced.jvm.args = "-Xmx4G".into();
+    config.global_game_config.advanced.jvm.environment_variable = "FOO=bar".into();
+    config.basic_info.is_portable = true;
+    config.basic_info.exe_sha256 = "local-sha256".into();
+    config.mocked = true;
     config.download.proxy.enabled = true;
     config.download.proxy.host = "127.0.0.1".into();
     config.download.proxy.port = 7890;
