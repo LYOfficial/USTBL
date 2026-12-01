@@ -5,19 +5,19 @@
 use super::commands::PreviousRelease;
 use super::defaults::DiskFile;
 use crate::error::USTBLResult;
-use crate::instance::helpers::modpack::base_store;
-use crate::instance::helpers::modpack::baseline::ModpackBaseline;
 use crate::instance::helpers::modpack::multimc::profile::safe_relative;
-use crate::instance::helpers::modpack::text::{self, normalize_text, NotTextReason, MAX_TEXT_SIZE};
 use crate::instance::models::misc::InstanceError;
-use crate::instance::modpack_update::change_core::{self, ChangeClass, Judge, Spec};
-use crate::instance::modpack_update::changes::logical_disk_path;
-use crate::instance::modpack_update::diff::DISABLED_SUFFIX;
-use crate::instance::modpack_update::ignores;
-use crate::instance::modpack_update::local_scan::LocalScanCache;
-use crate::instance::modpack_update::text_diff::{
+use crate::instance::modpack_core::base_store;
+use crate::instance::modpack_core::baseline::ModpackBaseline;
+use crate::instance::modpack_core::change_core::{self, ChangeClass, Judge, Spec};
+use crate::instance::modpack_core::keys::DISABLED_SUFFIX;
+use crate::instance::modpack_core::local_scan::LocalScanCache;
+use crate::instance::modpack_core::text::{self, normalize_text, NotTextReason, MAX_TEXT_SIZE};
+use crate::instance::modpack_core::text_diff::{
   lines_of, unified_diff_hiding, DiffHunk, CONTEXT_LINES,
 };
+use crate::instance::modpack_update::changes::logical_disk_path;
+use crate::instance::modpack_update::ignores;
 use serde::Serialize;
 use std::collections::HashSet;
 use std::io;

@@ -1,17 +1,11 @@
 use super::commands::{PreviousFile, PreviousRelease};
-use crate::instance::modpack_update::remote::{RemoteRule, RuleKind};
+use crate::instance::modpack_core::rules::{RemoteRule, RuleKind};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 const DISABLED_SUFFIX: &str = ".disabled";
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DiskFile {
-  pub path: String,
-  pub disabled: bool,
-  pub conflict: bool,
-}
+pub use crate::instance::modpack_core::change_core::DiskFile;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -114,14 +108,7 @@ fn dir_keys(keys: &HashSet<String>) -> HashSet<String> {
   dirs
 }
 
-pub(crate) fn covering_rule<'a>(rules: &'a [RemoteRule], path: &str) -> Option<&'a RemoteRule> {
-  let folded = key(path);
-  rules
-    .iter()
-    .filter(|rule| rule.kind == RuleKind::Dir)
-    .filter(|rule| folded.starts_with(&format!("{}/", key(&rule.path))))
-    .max_by_key(|rule| key(&rule.path).len())
-}
+pub(crate) use crate::instance::modpack_core::rules::covering_rule;
 
 fn strip_ghosts(
   ghosts: Vec<GhostEntry>,
@@ -215,7 +202,7 @@ pub fn create_initial_model(
       rules.push(RemoteRule {
         path: entry.path.clone(),
         kind: entry.kind,
-        state: crate::instance::modpack_update::remote::RuleState::Ignore,
+        state: crate::instance::modpack_core::rules::RuleState::Ignore,
       });
     }
   }

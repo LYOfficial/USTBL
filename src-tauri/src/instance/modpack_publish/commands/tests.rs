@@ -341,7 +341,7 @@ fn delete_rule_targets_include_enabled_and_disabled_variants() {
     diff: crate::instance::modpack_update::diff::Diff {
       changes: vec![crate::instance::modpack_update::diff::FileChange {
         path: "mods/a.jar".into(),
-        kind: crate::instance::modpack_update::diff::ChangeKind::Delete,
+        kind: crate::instance::modpack_core::keys::ChangeKind::Delete,
         remote: None,
         local_size: Some(1),
         restored: false,
@@ -374,7 +374,7 @@ fn delete_rule_fast_forward_only_ignores_its_own_delete_changes() {
     diff: crate::instance::modpack_update::diff::Diff {
       changes: vec![crate::instance::modpack_update::diff::FileChange {
         path: "old/stale.zip".into(),
-        kind: crate::instance::modpack_update::diff::ChangeKind::Delete,
+        kind: crate::instance::modpack_core::keys::ChangeKind::Delete,
         remote: None,
         local_size: Some(1),
         restored: false,
@@ -631,7 +631,7 @@ fn ignored_local_files_are_not_publish_delete_targets() {
     diff: crate::instance::modpack_update::diff::Diff {
       changes: vec![crate::instance::modpack_update::diff::FileChange {
         path: "config/old.txt".into(),
-        kind: crate::instance::modpack_update::diff::ChangeKind::Delete,
+        kind: crate::instance::modpack_core::keys::ChangeKind::Delete,
         remote: None,
         local_size: Some(3),
         restored: false,

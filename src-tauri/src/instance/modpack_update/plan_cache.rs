@@ -2,8 +2,8 @@
 //! and the local files' stat fingerprint all match, the plan can be shown
 //! without hashing every managed file again.
 
-use super::commands::UpdatePlan;
 use super::file_diff::DiffSources;
+use super::plan::UpdatePlan;
 use super::remote::UPDATE_DIR;
 use sha1::{Digest, Sha1};
 use std::fs;

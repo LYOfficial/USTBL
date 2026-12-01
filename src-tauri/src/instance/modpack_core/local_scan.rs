@@ -9,9 +9,9 @@
 //! keep hashing everything themselves (their result decides what is written),
 //! but they refresh the entries of the files they just hashed.
 
-use super::diff::{FileKey, LocalState, DISABLED_SUFFIX};
+use super::baseline::hash_file;
+use super::keys::{FileKey, LocalState, DISABLED_SUFFIX};
 use crate::file_error::AtPath;
-use crate::instance::helpers::modpack::baseline::hash_file;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io;
 use std::path::{Path, PathBuf};

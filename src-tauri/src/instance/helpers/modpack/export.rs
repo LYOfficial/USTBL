@@ -232,8 +232,7 @@ pub fn list_files_at(root: &Path, instance_name: &str) -> USTBLResult<ModpackFil
   list_files_in(root, instance_name, None)
 }
 
-/// Directories whose new files count as local changes of a modpack instance.
-pub const CONTENT_DIRS: [&str; 3] = ["mods", "resourcepacks", "shaderpacks"];
+pub use crate::instance::modpack_core::layout::CONTENT_DIRS;
 
 /// `list_files` limited to the content directories. It applies the same
 /// filters as the full listing, so both agree on what a file is.

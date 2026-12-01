@@ -292,7 +292,7 @@ impl InstanceSummary {
       spec_version_isolation: saved_spec_version_isolation(instance),
       modpack_version: instance.modpack_version.clone(),
       is_component_profile: is_component_instance(&instance.version_path),
-      campus_install_pending: crate::instance::modpack_update::commands::has_campus_install(
+      campus_install_pending: crate::instance::modpack_core::layout::has_campus_install(
         &instance.version_path,
       ),
       origin: instance.origin.clone(),

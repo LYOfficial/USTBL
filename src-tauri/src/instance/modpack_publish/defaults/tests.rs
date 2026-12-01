@@ -2,7 +2,7 @@
 //! assert the initial result), one test per TS case. The state helpers below
 //! mirror `viewOf`/`toPublishPayload` of `src/utils/modpack-publish-tree.ts`.
 use super::*;
-use crate::instance::modpack_update::remote::RuleState;
+use crate::instance::modpack_core::rules::RuleState;
 
 fn file(path: &str, once: bool) -> PreviousFile {
   PreviousFile {

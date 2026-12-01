@@ -1,5 +1,4 @@
 pub mod apply;
-pub mod change_core;
 #[cfg(test)]
 mod change_parity;
 pub mod changes;
@@ -9,10 +8,8 @@ pub mod diff;
 pub mod download_allowlist;
 pub mod file_diff;
 pub mod ignores;
-pub mod local_scan;
 pub mod local_update;
 pub mod memory;
-pub mod merge;
 pub mod notice;
 pub mod optional;
 pub mod optional_list;
@@ -26,7 +23,8 @@ pub mod release;
 pub mod remote;
 pub mod restore;
 pub mod sources;
-pub mod text_diff;
+
+pub use crate::instance::modpack_core::{change_core, local_scan, merge, text_diff};
 
 pub(crate) fn ensure_path(root: &std::path::Path, path: &std::path::Path) -> std::io::Result<()> {
   crate::utils::fs::ensure_no_reparse_point(root, path)

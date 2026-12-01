@@ -1,7 +1,7 @@
 use super::remote::{RemoteModpack, RemoteRule, UPDATE_DIR};
 use crate::file_error::{tag, AtPath};
 use crate::instance::helpers::modpack::baseline::ModpackBaseline;
-use crate::instance::modpack_publish::commands::{PreviousFile, PreviousRelease};
+use crate::instance::modpack_core::published::{PreviousFile, PreviousRelease};
 use crate::storage::save_json_async;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

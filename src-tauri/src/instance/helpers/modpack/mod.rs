@@ -1,9 +1,8 @@
-pub mod base_store;
-pub mod baseline;
 pub mod curseforge;
 pub mod curseforge_cache;
 pub mod export;
 pub mod misc;
 pub mod modrinth;
 pub mod multimc;
-pub mod text;
+
+pub use crate::instance::modpack_core::{base_store, baseline, text};

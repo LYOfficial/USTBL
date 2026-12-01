@@ -5,7 +5,7 @@ use super::apply::{
   prepare_packs, read_remote_files, recover_checked, roll_back_last_checked, wrap_locate, Progress,
   Recovery, Stage, UpdateEnv, UpdateGuard, UpdateRequest,
 };
-use super::diff::{Conflict, ConflictChoice, Diff, FileChange};
+use super::diff::{Conflict, ConflictChoice, Diff};
 use super::file_diff::{self, FileDiffUnavailable, ModpackFileDiff};
 use super::local_update;
 use super::merge::merge_with_choices;
@@ -38,6 +38,7 @@ use crate::instance::models::misc::{
   Instance, InstanceError, InstanceOrigin, ModLoader, ModLoaderStatus, ModLoaderType,
   OriginPlatform, PackFormat,
 };
+use crate::instance::modpack_core::layout::campus_install_record;
 use crate::launch::helpers::file_validator::{get_invalid_assets, get_invalid_library_files};
 use crate::launch::models::LaunchingState;
 use crate::launcher_config::commands::retrieve_launcher_config;
@@ -145,12 +146,7 @@ pub struct UpdateCheck {
   pub unlinked: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, serde::Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LoaderChange {
-  pub from: BaselineLoader,
-  pub to: BaselineLoader,
-}
+pub use super::plan::LoaderChange;
 
 pub(super) fn compute_loader_change(
   baseline: &BaselineLoader,
@@ -161,40 +157,7 @@ pub(super) fn compute_loader_change(
   (to != from).then_some(LoaderChange { from, to })
 }
 
-#[derive(Debug, Clone, serde::Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UpdatePlan {
-  pub from_version_id: String,
-  pub to_version_id: String,
-  pub to_label: String,
-  pub changes: Vec<FileChange>,
-  pub conflicts: Vec<Conflict>,
-  pub auto_merged: Vec<FileChange>,
-  pub loader_change: Option<LoaderChange>,
-  /// Components whose version differs between the installed chain and the new
-  /// version's chain. Display only: the chains already take part in
-  /// `plan_hash` through the baseline and the remote content hash.
-  #[serde(default)]
-  pub component_changes: Vec<ComponentChange>,
-  /// The new version changes the component chain, so it has to be installed
-  /// again. No changes are planned and `apply_modpack_update` refuses.
-  pub reinstall_required: bool,
-  /// The update rebuilds the instance's component profile (client json,
-  /// libraries, launch arguments) from the new version's component pack, which
-  /// differs from the one the instance was set up with.
-  #[serde(default)]
-  pub restore_components: bool,
-  /// The instance already matches the new version: applying only moves the
-  /// recorded version forward, nothing is written to the files. Never set
-  /// while the component profile is rebuilt.
-  pub fast_forward: bool,
-  pub plan_hash: String,
-  /// Optional files the pack has that the player was never asked about. They
-  /// are not enabled unless the player's pick (`optional_choice` of the
-  /// preview) names them.
-  #[serde(default)]
-  pub new_optional: Vec<OptionalFile>,
-}
+pub use super::plan::UpdatePlan;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -333,12 +296,6 @@ fn rewrite_install_record(
   }
 }
 
-fn campus_install_record(root: &Path) -> PathBuf {
-  root
-    .join(super::remote::UPDATE_DIR)
-    .join("campus-install.json")
-}
-
 fn save_campus_install_record(root: &Path, record: &CampusInstallRecord) -> USTBLResult<()> {
   let path = campus_install_record(root);
   let bytes = serde_json::to_vec_pretty(record)?;
@@ -360,10 +317,7 @@ fn load_campus_install_record(root: &Path) -> Option<CampusInstallRecord> {
   }
 }
 
-pub fn has_campus_install(root: &Path) -> bool {
-  // Presence, not parseability, decides whether a half-written install blocks launch.
-  campus_install_record(root).exists()
-}
+pub use crate::instance::modpack_core::layout::has_campus_install;
 
 pub fn pending_campus_instances(app: &AppHandle) -> HashMap<String, Instance> {
   campus_instances_on_disk(app)

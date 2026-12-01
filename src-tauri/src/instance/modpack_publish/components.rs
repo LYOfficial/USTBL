@@ -9,10 +9,10 @@
 
 use crate::error::{USTBLError, USTBLResult};
 use crate::file_error::AtPath;
-use crate::instance::helpers::modpack::baseline::hash_file;
 use crate::instance::helpers::modpack::multimc::profile::safe_relative;
 use crate::instance::helpers::modpack::multimc::snapshot::ComponentSnapshot;
-use crate::instance::modpack_update::diff::FileKey;
+use crate::instance::modpack_core::baseline::hash_file;
+use crate::instance::modpack_core::keys::FileKey;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs;

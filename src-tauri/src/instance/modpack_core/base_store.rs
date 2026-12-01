@@ -1,9 +1,9 @@
 //! Local copies of text baselines used by normalized comparison and merging.
 
 use super::baseline::BaselineFile;
+use super::layout::UPDATE_DIR;
 use super::text::is_text_path;
 use crate::file_error::{tag, AtPath};
-use crate::instance::modpack_update::remote::UPDATE_DIR;
 use crate::utils::fs::ensure_no_reparse_point;
 use sha1::{Digest, Sha1};
 use std::fs;
@@ -66,11 +66,7 @@ pub fn cache(root: &Path, files: &[BaselineFile]) -> io::Result<()> {
       continue;
     }
     let variant = if file.disabled {
-      format!(
-        "{}{}",
-        file.path,
-        crate::instance::modpack_update::diff::DISABLED_SUFFIX
-      )
+      format!("{}{}", file.path, super::keys::DISABLED_SUFFIX)
     } else {
       file.path.clone()
     };
@@ -128,7 +124,7 @@ pub fn sync(root: &Path, files: &[BaselineFile]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::instance::helpers::modpack::baseline::BaselineFile;
+  use crate::instance::modpack_core::baseline::BaselineFile;
 
   #[test]
   fn recovered_base_is_verified_before_caching() {
@@ -136,7 +132,7 @@ mod tests {
     let bytes = b"a=1\n";
     let file = BaselineFile::managed(
       "config/a.properties",
-      crate::instance::modpack_update::diff::FileKey {
+      crate::instance::modpack_core::keys::FileKey {
         sha1: hex::encode(Sha1::digest(bytes)),
         size: bytes.len() as u64,
       },
@@ -162,7 +158,7 @@ mod tests {
       &root,
       &[BaselineFile::managed(
         "config/a.properties",
-        crate::instance::modpack_update::diff::FileKey {
+        crate::instance::modpack_core::keys::FileKey {
           sha1: sha1.clone(),
           size: text.len() as u64,
         },
@@ -187,7 +183,7 @@ mod tests {
       &root,
       &[BaselineFile::managed(
         "config/a.properties",
-        crate::instance::modpack_update::diff::FileKey {
+        crate::instance::modpack_core::keys::FileKey {
           sha1: sha1.clone(),
           size: text.len() as u64,
         },
@@ -220,7 +216,7 @@ mod tests {
       &root,
       &[BaselineFile::managed(
         "config/a.properties",
-        crate::instance::modpack_update::diff::FileKey {
+        crate::instance::modpack_core::keys::FileKey {
           sha1: remote_sha1.clone(),
           size: remote.len() as u64,
         },

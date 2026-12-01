@@ -27,9 +27,7 @@ pub fn safe_relative_path(path: &str) -> USTBLResult<PathBuf> {
     .map_err(|_| InstanceError::ModpackUpdateRemoteInvalid.into())
 }
 
-/// Directory inside an instance that holds the staging area and the journal of
-/// an update in progress. Nothing in it is ever managed by a modpack.
-pub const UPDATE_DIR: &str = ".ustbl-update";
+pub use crate::instance::modpack_core::layout::UPDATE_DIR;
 
 #[derive(Debug, Clone)]
 pub enum FileSource {
@@ -95,49 +93,7 @@ pub struct RemoteFile {
   pub once: bool,
 }
 
-/// Whether a publish rule covers one file or a whole directory.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum RuleKind {
-  Dir,
-  File,
-}
-
-impl RuleKind {
-  pub fn as_str(&self) -> &'static str {
-    match self {
-      RuleKind::Dir => "dir",
-      RuleKind::File => "file",
-    }
-  }
-}
-
-/// What a publish rule asks the instances to do with the covered files.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum RuleState {
-  Ignore,
-  Delete,
-}
-
-impl RuleState {
-  pub fn as_str(&self) -> &'static str {
-    match self {
-      RuleState::Ignore => "ignore",
-      RuleState::Delete => "delete",
-    }
-  }
-}
-
-/// One ignore/delete rule of a `ustbl.modpack/3` manifest. `path` is relative
-/// to the instance directory, always with `/`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RemoteRule {
-  pub path: String,
-  pub kind: RuleKind,
-  pub state: RuleState,
-}
+pub use crate::instance::modpack_core::rules::{RemoteRule, RuleKind, RuleState};
 
 /// The most rules one manifest may carry.
 pub const MAX_MANIFEST_RULES: usize = 2000;

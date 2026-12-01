@@ -9,15 +9,14 @@
 //! what a missing file means, and in how files the version does not list are
 //! told apart. `Judge` carries those differences; everything else is shared.
 
-use super::diff::{FileKey, LocalState, DISABLED_SUFFIX};
+use super::baseline::hash_file;
+use super::keys::{FileKey, LocalState, DISABLED_SUFFIX};
+use super::layout::CONTENT_DIRS;
+use super::local_change::{LocalChange, LocalChangeKind, NoDiffReason};
 use super::local_scan::{collect_states_cached, LocalScanCache};
-use super::plan::{LocalChange, LocalChangeKind, NoDiffReason};
-use super::remote::{RemoteRule, RuleKind, RuleState};
-use crate::instance::helpers::modpack::baseline::hash_file;
-use crate::instance::helpers::modpack::export::CONTENT_DIRS;
-use crate::instance::modpack_publish::commands::PreviousFile;
-use crate::instance::modpack_publish::defaults::{self, DiskFile};
-use serde::Serialize;
+use super::published::PreviousFile;
+use super::rules::{self, RemoteRule, RuleKind, RuleState};
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
 use std::path::Path;
@@ -116,6 +115,14 @@ pub struct Baseline<'a> {
   pub rules: &'a [RemoteRule],
   /// Compare first-install files, and measure the added ones.
   pub with_diff: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiskFile {
+  pub path: String,
+  pub disabled: bool,
+  pub conflict: bool,
 }
 
 pub struct Spec<'a> {
@@ -344,7 +351,7 @@ fn added_entry(spec: &Spec, file: &DiskFile) -> Option<ChangeDetailEntry> {
         .rules
         .iter()
         .find(|rule| rule.kind == RuleKind::File && rule.path.eq_ignore_ascii_case(&file.path))
-        .or_else(|| defaults::covering_rule(baseline.rules, &file.path))
+        .or_else(|| rules::covering_rule(baseline.rules, &file.path))
         .map(|rule| rule.state);
       entry
     }

@@ -16,23 +16,23 @@ use crate::account::models::AccountInfo;
 use crate::error::{USTBLError, USTBLResult};
 use crate::file_error::{tag, AtPath};
 use crate::instance::helpers::misc::{get_instance_game_config, get_instance_subdir_paths};
-use crate::instance::helpers::modpack::base_store;
-use crate::instance::helpers::modpack::baseline::{
-  canonical_loader_version, hash_file, BaselineLoader, ModpackBaseline, BASELINE_FILE_NAME,
-};
 use crate::instance::helpers::modpack::multimc::profile::safe_relative;
 use crate::instance::helpers::modpack::multimc::snapshot::load_required_snapshot;
-use crate::instance::helpers::modpack::text;
 use crate::instance::models::misc::{
   Instance, InstanceError, InstanceOrigin, InstanceSubdirType, OriginPlatform,
 };
+use crate::instance::modpack_core::base_store;
+use crate::instance::modpack_core::baseline::{
+  canonical_loader_version, hash_file, BaselineLoader, ModpackBaseline, BASELINE_FILE_NAME,
+};
+use crate::instance::modpack_core::keys::FileKey;
+use crate::instance::modpack_core::rules::RemoteRule;
+use crate::instance::modpack_core::text;
 use crate::instance::modpack_update::commands::store_instance;
 use crate::instance::modpack_update::commands::{fast_forward, PlanGuard};
 use crate::instance::modpack_update::decide::Policy;
-use crate::instance::modpack_update::diff::FileKey;
 use crate::instance::modpack_update::plan::{compare, scan_cache, Compared};
 use crate::instance::modpack_update::release;
-use crate::instance::modpack_update::remote::RemoteRule;
 use crate::instance::modpack_update::sources::{
   campus_base_remote, campus_client, loader_slug, CAMPUS_API,
 };
@@ -406,37 +406,7 @@ where
   Ok(indexed.into_iter().map(|(_, file)| file).collect())
 }
 
-/// A file of the line's current release, as the publish tree needs it.
-#[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PreviousFile {
-  pub path: String,
-  #[serde(default)]
-  pub sha1: String,
-  #[serde(default)]
-  pub size: u64,
-  #[serde(default)]
-  pub disabled: bool,
-  #[serde(default)]
-  pub once: bool,
-}
-
-/// What the line's current release lists: the starting point of the publish
-/// tree. Rules come back exactly as published.
-#[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PreviousRelease {
-  #[serde(default)]
-  pub files: Vec<PreviousFile>,
-  #[serde(default)]
-  pub rules: Vec<RemoteRule>,
-  #[serde(default)]
-  pub rules_manifest: bool,
-  #[serde(default)]
-  pub version_id: Option<String>,
-  #[serde(default)]
-  pub project_id: Option<String>,
-}
+pub use crate::instance::modpack_core::published::{PreviousFile, PreviousRelease};
 
 /// The files and rules the line's current release lists, so the publish dialog
 /// starts from them. `None` when the project has no release on this line; any
@@ -519,8 +489,8 @@ pub async fn prepare_campus_modpack_publish_tree(
       Some(super::defaults::SuggestedEntry {
         path: entry.path.clone(),
         kind: match entry.kind.as_str() {
-          "file" => crate::instance::modpack_update::remote::RuleKind::File,
-          "dir" => crate::instance::modpack_update::remote::RuleKind::Dir,
+          "file" => crate::instance::modpack_core::rules::RuleKind::File,
+          "dir" => crate::instance::modpack_core::rules::RuleKind::Dir,
           _ => return None,
         },
       })
@@ -568,7 +538,7 @@ pub async fn diff_campus_modpack_publish_file(
   let local_path = root.join(&path);
   let disabled_path = root.join(format!(
     "{path}{}",
-    crate::instance::modpack_update::diff::DISABLED_SUFFIX
+    crate::instance::modpack_core::keys::DISABLED_SUFFIX
   ));
   let size = [local_path, disabled_path]
     .iter()
@@ -580,7 +550,7 @@ pub async fn diff_campus_modpack_publish_file(
     .await
     .map_err(|error| USTBLError(error.to_string()))?;
   }
-  if crate::instance::helpers::modpack::base_store::load(&root, &previous_sha1.to_lowercase())?
+  if crate::instance::modpack_core::base_store::load(&root, &previous_sha1.to_lowercase())?
     .is_none()
   {
     match crate::instance::modpack_update::commands::recover_publish_base(
@@ -1204,7 +1174,7 @@ fn is_fast_forward_after_delete_rules(
         .iter()
         .chain(&compared.diff.auto_merged)
         .filter(|change| {
-          !(change.kind == crate::instance::modpack_update::diff::ChangeKind::Delete
+          !(change.kind == crate::instance::modpack_core::keys::ChangeKind::Delete
             && remote.policy_of(&change.path) == Policy::Delete)
         }),
       compared.diff.conflicts.len(),
@@ -1233,7 +1203,7 @@ fn publish_delete_paths(
 ) -> USTBLResult<Vec<String>> {
   let mut paths = Vec::new();
   for change in compared.diff.changes.iter().filter(|change| {
-    change.kind == crate::instance::modpack_update::diff::ChangeKind::Delete
+    change.kind == crate::instance::modpack_core::keys::ChangeKind::Delete
       && remote.policy_of(&change.path) == Policy::Delete
   }) {
     safe_relative(&change.path)?;
@@ -1242,7 +1212,7 @@ fn publish_delete_paths(
       format!(
         "{}{}",
         change.path,
-        crate::instance::modpack_update::diff::DISABLED_SUFFIX
+        crate::instance::modpack_core::keys::DISABLED_SUFFIX
       ),
     ] {
       if root.join(&path).is_file() {

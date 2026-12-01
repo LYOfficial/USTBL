@@ -2,8 +2,9 @@
 
 use super::components::ComponentPlan;
 use crate::instance::helpers::modpack::misc::is_launcher_metadata_path;
-use crate::instance::modpack_update::diff::{FileKey, DISABLED_SUFFIX};
-use crate::instance::modpack_update::remote::{RemoteRule, UPDATE_DIR};
+use crate::instance::modpack_core::keys::{FileKey, DISABLED_SUFFIX};
+use crate::instance::modpack_core::layout::UPDATE_DIR;
+use crate::instance::modpack_core::rules::RemoteRule;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -189,7 +190,7 @@ pub fn plan_files(
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::instance::modpack_update::remote::{RuleKind, RuleState};
+  use crate::instance::modpack_core::rules::{RuleKind, RuleState};
 
   fn file(path: &str, sha1: &str, size: u64) -> LocalFile {
     LocalFile {

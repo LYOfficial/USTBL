@@ -2,9 +2,9 @@
 //! them. The plan itself carries no contents; it only remembers, next to the
 //! plan cache, where the new text of each candidate file can be read from.
 
-use super::commands::UpdatePlan;
 use super::diff::{ChangeKind, Diff, FileChange};
 use super::merge::merge_text;
+use super::plan::UpdatePlan;
 use super::plan_cache::{self, PlanCache};
 use super::remote::{RemoteModpack, StoredFileSource, StoredRemoteFile};
 use super::text_diff::{lines_of, unified_diff_hiding, DiffHunk, CONTEXT_LINES};

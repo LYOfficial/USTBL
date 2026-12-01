@@ -8,10 +8,10 @@
 //! it stores no instance name or path, and renaming or moving the instance does
 //! not affect it.
 
+use super::keys::FileKey;
+use super::rules::RemoteRule;
 use crate::file_error::{tag, AtPath};
 use crate::instance::models::misc::{InstanceOrigin, ModLoaderType, OriginPlatform};
-use crate::instance::modpack_update::diff::FileKey;
-use crate::instance::modpack_update::remote::RemoteRule;
 use crate::storage::{load_json_async, save_json_async};
 use crate::utils::fs::ensure_no_reparse_point;
 use serde::{Deserialize, Serialize};
@@ -477,7 +477,7 @@ impl ModpackBaseline {
   /// enabled name is recorded as well loses to it. Nothing changes, the content
   /// hash included, when no entry carries the suffix.
   fn fold_disabled_suffixes(&mut self) {
-    let suffix = crate::instance::modpack_update::diff::DISABLED_SUFFIX;
+    let suffix = super::keys::DISABLED_SUFFIX;
     let is_disk_name = |path: &str| {
       let folded = path.to_lowercase();
       folded.starts_with("mods/")
@@ -572,7 +572,7 @@ mod tests {
 
   #[test]
   fn content_hash_counts_disabled_once_and_rules_but_skips_dormant() {
-    use crate::instance::modpack_update::remote::{RemoteRule, RuleKind, RuleState};
+    use crate::instance::modpack_core::rules::{RemoteRule, RuleKind, RuleState};
     let a = vec![
       file("mods/a.jar", "aa", 1),
       BaselineFile::dormant("config/x.toml", Some(key_of("bb", 2)), true),

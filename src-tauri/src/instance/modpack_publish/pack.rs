@@ -9,7 +9,7 @@
 use super::manifest::PackObject;
 use crate::error::{USTBLError, USTBLResult};
 use crate::file_error::{tag, AtPath};
-use crate::instance::helpers::modpack::baseline::hash_file;
+use crate::instance::modpack_core::baseline::hash_file;
 use crate::utils::fs::ensure_no_reparse_point;
 use sha1::{Digest, Sha1};
 use std::collections::HashMap;

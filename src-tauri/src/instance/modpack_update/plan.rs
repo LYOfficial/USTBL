@@ -11,11 +11,14 @@ use super::diff::{
 use super::ignores::{self, Ignores};
 use super::local_scan::{collect_states_cached, record_states, LocalScanCache};
 use super::merge::{merge_text, text_conflicts, TextMergeError};
+use super::optional::OptionalFile;
 use super::remote::{RemoteModpack, RemoteRule, RuleKind, RuleState};
-use super::text_diff::{edits, lines_of, unified_diff_hiding, DiffHunk, CONTEXT_LINES};
+use super::text_diff::{edits, lines_of, unified_diff_hiding, CONTEXT_LINES};
 use crate::error::{USTBLError, USTBLResult};
 use crate::file_error::AtPath;
-use crate::instance::helpers::modpack::baseline::{BaselineFile, ComponentRef, ModpackBaseline};
+use crate::instance::helpers::modpack::baseline::{
+  BaselineFile, BaselineLoader, ComponentRef, ModpackBaseline,
+};
 use crate::instance::helpers::modpack::{base_store, text};
 use serde::Serialize;
 use sha1::{Digest, Sha1};
@@ -213,6 +216,48 @@ pub fn requires_reinstall(baseline: &ModpackBaseline, remote: &RemoteModpack, fr
   component_action(baseline, remote, fresh) == ComponentAction::Reinstall
 }
 
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoaderChange {
+  pub from: BaselineLoader,
+  pub to: BaselineLoader,
+}
+
+#[derive(Debug, Clone, serde::Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdatePlan {
+  pub from_version_id: String,
+  pub to_version_id: String,
+  pub to_label: String,
+  pub changes: Vec<FileChange>,
+  pub conflicts: Vec<Conflict>,
+  pub auto_merged: Vec<FileChange>,
+  pub loader_change: Option<LoaderChange>,
+  /// Components whose version differs between the installed chain and the new
+  /// version's chain. Display only: the chains already take part in
+  /// `plan_hash` through the baseline and the remote content hash.
+  #[serde(default)]
+  pub component_changes: Vec<ComponentChange>,
+  /// The new version changes the component chain, so it has to be installed
+  /// again. No changes are planned and `apply_modpack_update` refuses.
+  pub reinstall_required: bool,
+  /// The update rebuilds the instance's component profile (client json,
+  /// libraries, launch arguments) from the new version's component pack, which
+  /// differs from the one the instance was set up with.
+  #[serde(default)]
+  pub restore_components: bool,
+  /// The instance already matches the new version: applying only moves the
+  /// recorded version forward, nothing is written to the files. Never set
+  /// while the component profile is rebuilt.
+  pub fast_forward: bool,
+  pub plan_hash: String,
+  /// Optional files the pack has that the player was never asked about. They
+  /// are not enabled unless the player's pick (`optional_choice` of the
+  /// preview) names them.
+  #[serde(default)]
+  pub new_optional: Vec<OptionalFile>,
+}
+
 /// One component whose version differs between the installed chain and the
 /// new version's chain. `from` is `None` for an added component, `to` for a
 /// removed one.
@@ -280,58 +325,7 @@ pub fn invalidate_scan_cache(root: &Path) {
   cache().invalidate(root);
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum LocalChangeKind {
-  Modified,
-  Deleted,
-  /// Only the disabled state differs: the file sits at the other variant
-  /// with the recorded content.
-  Disabled,
-  /// Same as `Disabled`, the other way round.
-  Enabled,
-}
-
-/// Why a modified file comes without a line diff.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum NoDiffReason {
-  /// The local file is not text, for the reason given (`NotTextReason`).
-  NotTextType,
-  TooLarge,
-  Binary,
-  NotUtf8,
-  /// The installed text was not kept, so there is nothing to compare with.
-  BaseMissing,
-  /// Both variants sit on disk; delete one to see what it holds.
-  BothVariants,
-}
-
-impl From<text::NotTextReason> for NoDiffReason {
-  fn from(reason: text::NotTextReason) -> Self {
-    match reason {
-      text::NotTextReason::NotTextType => Self::NotTextType,
-      text::NotTextReason::TooLarge => Self::TooLarge,
-      text::NotTextReason::Binary => Self::Binary,
-      text::NotTextReason::NotUtf8 => Self::NotUtf8,
-    }
-  }
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LocalChange {
-  pub path: String,
-  pub kind: LocalChangeKind,
-  pub baseline: FileKey,
-  pub local: Option<FileKey>,
-  /// Line diff of the normalized texts, installed → local.
-  pub hunks: Option<Vec<DiffHunk>>,
-  pub no_diff: Option<NoDiffReason>,
-  /// A modified file whose disabled state also flipped.
-  #[serde(default)]
-  pub toggled: bool,
-}
+pub use crate::instance::modpack_core::local_change::{LocalChange, LocalChangeKind, NoDiffReason};
 
 /// Managed files that differ from what the modpack installed, by path. Text
 /// files that only differ in normalized-away noise are not changes. With
