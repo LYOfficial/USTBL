@@ -318,6 +318,7 @@ pub async fn run() -> i32 {
       instance::modpack_update::optional_list::list_local_modpack_optional_files,
       instance::modpack_update::download_allowlist::list_local_modpack_unofficial_downloads,
       instance::modpack_update::commands::cancel_modpack_update_prepare,
+      instance::modpack_update::commands::cancel_modpack_update_apply,
       instance::modpack_update::commands::apply_modpack_update,
       instance::modpack_update::commands::recover_modpack_update,
       instance::modpack_update::commands::stage_local_modpack_update,
