@@ -88,6 +88,7 @@ impl Ignores {
     self.files.is_empty() && self.added.is_empty()
   }
 
+  #[cfg(test)]
   pub fn parse(bytes: &[u8]) -> Self {
     serde_json::from_slice::<Ignores>(bytes)
       .ok()

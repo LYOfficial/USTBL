@@ -1675,7 +1675,7 @@ pub(crate) async fn switch_mod_loader(
   is_install_fabric_api: Option<bool>,
   keep_fabric_api: bool,
 ) -> USTBLResult<()> {
-  let mut instance = {
+  let instance = {
     let binding = app.state::<Mutex<HashMap<String, Instance>>>();
     let state = binding.lock()?;
     state

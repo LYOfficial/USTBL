@@ -460,7 +460,7 @@ impl RemoteCache {
         }
         let path = archive_path(root, sha1);
         fs::metadata(&path)
-          .map(|meta| meta.len() as u64 == *cached_size)
+          .map(|meta| meta.len() == *cached_size)
           .unwrap_or(false)
       }
       (None, None, None) => true,
