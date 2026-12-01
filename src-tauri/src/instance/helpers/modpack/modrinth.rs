@@ -10,8 +10,9 @@ use zip::ZipArchive;
 
 use crate::error::USTBLResult;
 use crate::instance::helpers::modpack::misc::{
-  select_key_of_path, ModpackDownload, ModpackManifest, ModpackMetaInfo,
+  is_update_state_path, select_key_of_path, ModpackDownload, ModpackManifest, ModpackMetaInfo,
 };
+use crate::instance::helpers::modpack::multimc::profile::safe_relative;
 use crate::instance::models::misc::{InstanceError, ModLoader, ModLoaderType};
 use crate::resource::models::OtherResourceSource;
 use crate::tasks::download::{DownloadParam, DownloadTransferOptions};
@@ -89,6 +90,10 @@ impl ModrinthManifest {
           .is_none_or(|env| env.client != "unsupported")
       })
       .map(|file| {
+        let relative = safe_relative(&file.path)?;
+        if is_update_state_path(&file.path) {
+          return Err(InstanceError::ModpackUpdateRemoteInvalid.into());
+        }
         let (download_url, others) = file
           .downloads
           .split_first()
@@ -103,7 +108,7 @@ impl ModrinthManifest {
           param: DownloadParam {
             src: url::Url::parse(download_url).map_err(|_| InstanceError::InvalidSourcePath)?,
             sha1: Some(file.hashes.sha1.clone()),
-            dest: instance_path.join(&file.path),
+            dest: instance_path.join(relative),
             filename: None,
             custom_headers: None,
             transfer_options: DownloadTransferOptions::with_fallbacks(fallbacks),
@@ -403,5 +408,24 @@ mod tests {
     unsupported["downloads"] = serde_json::json!([]);
     let pack = manifest(serde_json::json!([unsupported]));
     assert!(pack.download_params(Path::new("inst")).unwrap().is_empty());
+  }
+
+  #[test]
+  fn unsafe_or_update_state_file_paths_are_rejected() {
+    for bad in [
+      "../escape.jar",
+      "mods/../../escape.jar",
+      "/etc/passwd",
+      "C:/Windows/evil.dll",
+      ".ustbl-update/journal.json",
+      ".ustbl-update\\journal.json",
+      "",
+    ] {
+      let pack = manifest(serde_json::json!([file(bad, None)]));
+      assert!(
+        pack.download_params(Path::new("inst")).is_err(),
+        "expected path to be rejected: {bad}"
+      );
+    }
   }
 }

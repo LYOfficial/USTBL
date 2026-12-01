@@ -505,6 +505,9 @@ fn build_download(
   file: &CurseForgeFiles,
   meta: &CurseForgeFileMeta,
 ) -> USTBLResult<ModpackDownload> {
+  if !crate::utils::fs::is_plain_file_name(Path::new(&meta.file_name)) {
+    return Err(InstanceError::ModpackUpdateRemoteInvalid.into());
+  }
   let file_id = file.file_id;
   let download_url = meta.download_url.clone().unwrap_or_else(|| {
     format!(
