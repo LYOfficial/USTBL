@@ -18,7 +18,7 @@ import {
   PinInputField,
   Text,
 } from "@chakra-ui/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLauncherConfig } from "@/contexts/config";
 import { useToast } from "@/contexts/toast";
@@ -38,7 +38,12 @@ export const SyncConfigExportModal: React.FC<SyncConfigModalProps> = ({
   const [token, setToken] = useState<string>();
   const [countdown, setCountdown] = useState<number>(60);
   const [fadeFlag, setFadeFlag] = useState<boolean>(true);
+  const requestIdRef = useRef(0);
+  const isOpenRef = useRef(modalProps.isOpen);
+  isOpenRef.current = modalProps.isOpen;
+
   const handleCloseModal = useCallback(() => {
+    requestIdRef.current += 1;
     setToken(undefined);
     setCountdown(60);
     setFadeFlag(true);
@@ -46,11 +51,14 @@ export const SyncConfigExportModal: React.FC<SyncConfigModalProps> = ({
   }, [modalProps]);
 
   const handleExportLauncherConfig = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     setFadeFlag(false);
     const response = await ConfigService.exportLauncherConfig();
+    if (!isOpenRef.current || requestIdRef.current !== requestId) return;
 
     if (response.status === "success") {
       setToken(response.data);
+      setCountdown(60);
     } else {
       toast({
         title: response.message,
@@ -63,7 +71,7 @@ export const SyncConfigExportModal: React.FC<SyncConfigModalProps> = ({
 
   useEffect(() => {
     if (modalProps.isOpen && token === undefined) {
-      handleExportLauncherConfig();
+      void handleExportLauncherConfig();
     }
   }, [handleExportLauncherConfig, modalProps.isOpen, token]);
 
@@ -71,17 +79,19 @@ export const SyncConfigExportModal: React.FC<SyncConfigModalProps> = ({
     if (!modalProps.isOpen || token === undefined) return;
 
     const interval = setInterval(() => {
-      setCountdown((prevCountdown) => {
-        if (prevCountdown <= 1) {
-          handleExportLauncherConfig();
-          return 60;
-        }
-        return prevCountdown - 1;
-      });
+      setCountdown((prevCountdown) =>
+        prevCountdown <= 1 ? 0 : prevCountdown - 1
+      );
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [handleExportLauncherConfig, modalProps.isOpen, token]);
+  }, [modalProps.isOpen, token]);
+
+  useEffect(() => {
+    if (modalProps.isOpen && token !== undefined && countdown === 0) {
+      void handleExportLauncherConfig();
+    }
+  }, [countdown, handleExportLauncherConfig, modalProps.isOpen, token]);
 
   return (
     <Modal

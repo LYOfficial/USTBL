@@ -16,6 +16,7 @@ import { useGlobalData } from "@/contexts/global-data";
 import { useToast } from "@/contexts/toast";
 import { VustbAccount } from "@/models/vustb";
 import { AccountService } from "@/services/account";
+import { clearAllFriendMessages } from "@/services/friend-message-cache";
 import { isVustbPlayer } from "@/utils/account";
 
 const groupLabels: Record<string, string> = {
@@ -154,6 +155,7 @@ const VustbAccountPanel = ({
     setIsLoggingOut(true);
     const response = await AccountService.logoutVustbAccount();
     if (response.status === "success") {
+      clearAllFriendMessages();
       setAccount(null);
       getPlayerList(true);
       getAuthServerList(true);

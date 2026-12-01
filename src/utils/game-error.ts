@@ -95,7 +95,7 @@ const crashRules: { key: string; pattern: RegExp }[] = [
   },
   {
     key: "FORGE_FOUND_DUPLICATE_MODS",
-    pattern: /Found duplicate mods:((.*)\R*(\t(.*)\R*)+)/,
+    pattern: /Found duplicate mods:((.*)(?:\r?\n)*(\t(.*)(?:\r?\n)*)+)/,
   },
   {
     key: "MOD_RESOLUTION_CONFLICT",
@@ -191,7 +191,7 @@ const crashRules: { key: string; pattern: RegExp }[] = [
   {
     key: "FORGE_ERROR",
     pattern:
-      /An exception was thrown, the game will display an error screen and halt\.\R*(.*\R*(\s*at .*\R)+)/,
+      /An exception was thrown, the game will display an error screen and halt\.(?:\r?\n)*(.*(?:\r?\n)*(\s*at .*\r?\n)+)/,
   },
   {
     key: "MOD_RESOLUTION0",
