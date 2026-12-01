@@ -13,6 +13,45 @@ export interface CampusModpackLine {
   changelog?: string | null;
 }
 
+/**
+ * Normalizes loader versions stored by older publishers (e.g.
+ * `1.20.1-forge-47.4.28` or `neoforge-26.1.2.87`) to the bare version used by
+ * loader version lists (`47.4.28`, `26.1.2.87`). Mirrors
+ * `canonical_loader_version` on the Rust side.
+ */
+export const canonicalCampusLoaderVersion = (
+  loaderType: string,
+  version: string
+): string => {
+  const trimmed = version.trim();
+  const kind = loaderType.trim().toLowerCase();
+  if (kind === "neoforge") {
+    return trimmed.startsWith("neoforge-")
+      ? trimmed.slice("neoforge-".length)
+      : trimmed;
+  }
+  if (kind === "forge" || kind === "legacyforge") {
+    const lower = trimmed.toLowerCase();
+    const marker = "-forge-";
+    const markerIdx = lower.lastIndexOf(marker);
+    if (markerIdx !== -1 && markerIdx + marker.length < trimmed.length) {
+      return trimmed.slice(markerIdx + marker.length);
+    }
+    if (lower.startsWith("forge-") && trimmed.length > "forge-".length) {
+      return trimmed.slice("forge-".length);
+    }
+    const dash = trimmed.indexOf("-");
+    if (dash > 0) {
+      const prefix = trimmed.slice(0, dash);
+      const rest = trimmed.slice(dash + 1);
+      if (prefix.startsWith("1.") && /^\d/.test(rest)) {
+        return rest;
+      }
+    }
+  }
+  return trimmed;
+};
+
 export interface CampusModpackProject {
   id: number;
   slug: string;

@@ -22,6 +22,7 @@ import {
   CampusModpackLine,
   CampusModpackProject,
   CampusModpackRecommendation,
+  canonicalCampusLoaderVersion,
 } from "@/models/campus-modpack";
 import { InstanceSummary } from "@/models/instance/misc";
 import { VustbAccount, isVustbAdmin } from "@/models/vustb";
@@ -213,7 +214,7 @@ export const CampusPlatformSection: React.FC<CampusPlatformSectionProps> = ({
         line.gameVersion,
         line.loaderType === "vanilla"
           ? t("InstanceSyncPage.platform.vanilla")
-          : `${line.loaderType} ${line.loaderVersion}`,
+          : `${line.loaderType} ${canonicalCampusLoaderVersion(line.loaderType, line.loaderVersion)}`,
         line.versionNumber,
       ].join(" · "),
     [t]
