@@ -828,7 +828,7 @@ fn discarding_selects_only_downloads_that_write_for_this_instance() {
 }
 
 #[test]
-fn only_a_first_install_is_deleted_on_discard() {
+fn only_an_origin_without_a_version_is_a_first_install() {
   let mut origin = InstanceOrigin {
     platform: OriginPlatform::Modrinth,
     project_id: "p".into(),
@@ -1492,4 +1492,60 @@ async fn a_discard_waits_until_the_install_job_releases_the_guard() {
   assert!(PlanGuard::acquire(&root).is_err());
   drop(taken);
   assert!(PlanGuard::acquire(&root).is_ok());
+}
+
+#[test]
+fn a_missing_release_record_is_fetched_at_most_twice_until_one_succeeds() {
+  let root = picked_root();
+  assert!(release_fetch_allowed(&root, "v1"));
+  assert!(release_fetch_allowed(&root, "v1"));
+  assert!(!release_fetch_allowed(&root, "v1"));
+  assert!(release_fetch_allowed(&root, "v2"));
+  release_fetch_succeeded(&root, "v1");
+  assert!(release_fetch_allowed(&root, "v1"));
+  let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn ignore_refusals_read_as_stale_or_keep_their_message() {
+  let stale = crate::error::USTBLError::from(InstanceError::ModpackUpdateStale);
+  assert_eq!(
+    ignore_error(super::super::ignores::IgnoreError::Mismatch).0,
+    stale.0
+  );
+  let io = super::super::ignores::IgnoreError::Io("disk full".into());
+  assert_eq!(ignore_error(io).0, "disk full");
+}
+
+#[tokio::test]
+async fn the_local_side_of_a_file_diff_is_read_under_either_name() {
+  let root = picked_root();
+  fs::create_dir_all(root.join("config")).unwrap();
+  assert_eq!(read_local_text(&root, "config/a.toml").await, None);
+  fs::write(root.join("config/a.toml.disabled"), b"off").unwrap();
+  assert_eq!(
+    read_local_text(&root, "config/a.toml").await,
+    Some(b"off".to_vec())
+  );
+  fs::write(root.join("config/a.toml"), b"on").unwrap();
+  assert_eq!(
+    read_local_text(&root, "config/a.toml").await,
+    Some(b"on".to_vec())
+  );
+  let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn update_paths_must_sit_under_the_instance() {
+  let root = picked_root();
+  assert!(ensure_update_path(
+    &root,
+    &root
+      .join(crate::instance::modpack_core::layout::UPDATE_DIR)
+      .join("file-diff")
+  )
+  .is_ok());
+  let outside = root.parent().unwrap().join("elsewhere");
+  assert!(ensure_update_path(&root, &outside).is_err());
+  let _ = fs::remove_dir_all(root);
 }
