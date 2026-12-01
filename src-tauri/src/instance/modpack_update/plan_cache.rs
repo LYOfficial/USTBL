@@ -157,7 +157,8 @@ pub fn plan_paths(
       remote
         .rules
         .iter()
-        .filter_map(|rule| (rule.kind == super::remote::RuleKind::File).then(|| rule.path.clone())),
+        .filter(|rule| rule.kind == super::remote::RuleKind::File)
+        .map(|rule| rule.path.clone()),
     )
     .collect();
   paths.sort();

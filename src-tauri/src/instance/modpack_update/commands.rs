@@ -2216,7 +2216,7 @@ pub async fn list_modpack_ignores(
   let root = target.root.clone();
   tokio::task::spawn_blocking(move || super::ignores::list_for_release(&root, &baseline, &release))
     .await
-    .map_err(|e| crate::error::USTBLError(e.to_string()).into())
+    .map_err(|e| crate::error::USTBLError(e.to_string()))
 }
 
 /// Take an ignore back: one spot (`range`) or everything recorded for the
@@ -2330,12 +2330,12 @@ async fn prepare_target(
 ) -> USTBLResult<UpdatePlan> {
   ensure_not_running(app, instance_id)?;
   let _reporter = AppEnv::preparing(app, target);
-  let baseline = load_baseline(&target).await?;
+  let baseline = load_baseline(target).await?;
   if recover_checked(&target.root, || ensure_not_running(app, instance_id))? != Recovery::Nothing {
     // Recovery moved the files, so any cached plan describes another state.
     plan_cache::clear_plan_cache(&target.root);
   }
-  let latest = match light_check(app, &target).await? {
+  let latest = match light_check(app, target).await? {
     LightCheck::Available {
       latest_version_id,
       latest_label,
@@ -2377,8 +2377,8 @@ async fn prepare_target(
 
   // The line answers the manifest; its version is authoritative for the plan
   // even when it is newer than what the check just saw.
-  let latest = resolve_latest_for_plan(app, &target).await?;
-  let prepared = plan_prepared(app, &target, &baseline, &latest, optional_choice).await?;
+  let latest = resolve_latest_for_plan(app, target).await?;
+  let prepared = plan_prepared(app, target, &baseline, &latest, optional_choice).await?;
   // The fingerprint is taken over the same paths the plan covers.
   let paths = plan_cache::plan_paths(&baseline, &prepared.remote);
   let diff_sources = prepared.diff_sources.clone();
@@ -2557,10 +2557,9 @@ fn cleanup_preview_leftovers(root: &Path) {
         .file_name()
         .to_string_lossy()
         .starts_with("base-recovery-")
+        && ensure_update_path(root, &entry.path()).is_ok()
       {
-        if ensure_update_path(root, &entry.path()).is_ok() {
-          let _ = fs::remove_dir_all(entry.path());
-        }
+        let _ = fs::remove_dir_all(entry.path());
       }
     }
   }

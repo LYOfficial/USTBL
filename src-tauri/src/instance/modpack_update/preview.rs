@@ -382,6 +382,7 @@ pub fn shape(prepared: &Prepared, loader_change: &Option<LoaderChange>) -> Vec<S
 /// (through the same code, with the archive as the byte source). If that gives
 /// the confirmed hash, the instance and the version are what the player looked
 /// at; the full plan must then show them the same changes, conflicts and merges.
+#[allow(clippy::too_many_arguments)]
 pub async fn accepts(
   facts: ArchiveFacts,
   latest: &LatestVersion,

@@ -382,7 +382,6 @@ pub fn generate_modrinth_manifest(
     summary: options.description.clone(),
     files: Vec::new(),
     dependencies,
-    ..Default::default()
   })
 }
 

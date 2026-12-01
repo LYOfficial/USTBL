@@ -172,21 +172,26 @@ pub fn unified_diff_hiding(
           start: edit.start,
           end: edit.end,
         });
-        for k in edit.start..edit.end {
+        for (k, text) in old.iter().enumerate().take(edit.end).skip(edit.start) {
           lines.push(DiffLine {
             kind: DiffLineKind::Delete,
             old_number: Some(k + 1),
             new_number: None,
-            text: old[k].clone(),
+            text: text.clone(),
             edit: Some(n),
           });
         }
-        for k in edit.new_start..edit.new_end {
+        for (k, text) in new
+          .iter()
+          .enumerate()
+          .take(edit.new_end)
+          .skip(edit.new_start)
+        {
           lines.push(DiffLine {
             kind: DiffLineKind::Add,
             old_number: None,
             new_number: Some(k + 1),
-            text: new[k].clone(),
+            text: text.clone(),
             edit: Some(n),
           });
         }

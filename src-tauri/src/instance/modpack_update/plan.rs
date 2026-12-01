@@ -41,6 +41,8 @@ pub(crate) fn scan_cache() -> &'static Mutex<LocalScanCache> {
   &SCAN_CACHE
 }
 
+pub type ConflictSources = BTreeMap<String, (Vec<u8>, Vec<u8>, Vec<u8>)>;
+
 pub struct Prepared {
   pub diff: Diff,
   /// Identifies this exact comparison. Applying with a different hash means
@@ -48,7 +50,7 @@ pub struct Prepared {
   pub plan_hash: String,
   /// Bytes for automatically merged files, keyed by relative path.
   pub merged_contents: BTreeMap<String, Vec<u8>>,
-  pub conflict_sources: BTreeMap<String, (Vec<u8>, Vec<u8>, Vec<u8>)>,
+  pub conflict_sources: ConflictSources,
   /// Local text after restoring its ignored ranges, before any remote merge.
   pub restored_locals: BTreeMap<String, Vec<u8>>,
   /// The baseline entries the update records when it commits.

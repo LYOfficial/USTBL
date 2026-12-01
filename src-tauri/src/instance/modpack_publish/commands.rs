@@ -833,7 +833,7 @@ async fn prepare(
   let parent_version_id = match &project {
     None => None,
     Some(project) => {
-      let current = campus_client(&app)
+      let current = campus_client(app)
         .get(format!(
           "{CAMPUS_API}/projects/{project}/lines/{}/{loader_type}",
           instance.version
@@ -946,7 +946,7 @@ async fn prepare(
     None => {
       let mut name = None;
       if let Some(project) = &project {
-        if let Ok(response) = campus_client(&app)
+        if let Ok(response) = campus_client(app)
           .get(format!("{CAMPUS_API}/projects/{project}"))
           .send()
           .await
@@ -1334,7 +1334,7 @@ fn restore_publish_deletes(root: &Path, paths: &[String]) -> USTBLResult<()> {
     }
     fs::copy(&saved, &source)
       .at_in(&saved, root)
-      .map_err(|error| USTBLError::from(error))?;
+      .map_err(USTBLError::from)?;
   }
   Ok(())
 }
@@ -1427,6 +1427,7 @@ pub(crate) async fn settle_adoption(app: &AppHandle, instance_id: &str) -> USTBL
 
 /// Back up every target before removing any of them. The directory is private
 /// to publishing and never shares the update transaction's last-backup area.
+#[cfg(test)]
 fn backup_and_delete_publish_files(root: &Path, paths: &[String]) -> USTBLResult<usize> {
   backup_and_delete_publish_files_inner(root, paths, false)
 }
