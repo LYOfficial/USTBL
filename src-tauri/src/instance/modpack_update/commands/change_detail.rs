@@ -2,33 +2,6 @@
 
 use super::*;
 
-/// A missing release record is repaired at most twice per process for one
-/// instance/version: the initial lookup and one retry. This keeps an offline
-/// instance usable without retrying a failed request on every render.
-pub(super) static RELEASE_FETCH_ATTEMPTS: std::sync::LazyLock<Mutex<HashMap<String, u8>>> =
-  std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
-
-pub(super) fn release_fetch_allowed(root: &Path, version_id: &str) -> bool {
-  let key = format!("{}\0{version_id}", root.to_string_lossy());
-  let mut attempts = RELEASE_FETCH_ATTEMPTS
-    .lock()
-    .unwrap_or_else(|poisoned| poisoned.into_inner());
-  let attempt = attempts.entry(key).or_default();
-  if *attempt >= 2 {
-    return false;
-  }
-  *attempt += 1;
-  true
-}
-
-pub(super) fn release_fetch_succeeded(root: &Path, version_id: &str) {
-  let key = format!("{}\0{version_id}", root.to_string_lossy());
-  RELEASE_FETCH_ATTEMPTS
-    .lock()
-    .unwrap_or_else(|poisoned| poisoned.into_inner())
-    .remove(&key);
-}
-
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModpackChangeDetail {
@@ -58,7 +31,7 @@ pub async fn list_modpack_change_detail(
     // Not while an update runs, and not on every render after a failure. The
     // lock is held until the record is written.
     let fetched = match UpdateGuard::acquire(&target.root) {
-      Ok(guard) if release_fetch_allowed(&target.root, &version_id) => {
+      Ok(guard) if release::release_fetch_allowed(&target.root, &version_id) => {
         super::super::sources::campus_base_remote(
           &app,
           &origin,
@@ -77,7 +50,7 @@ pub async fn list_modpack_change_detail(
         if let Err(error) = release::write(&target.root, &release).await {
           log::warn!("cannot save local release record: {error}");
         } else {
-          release_fetch_succeeded(&target.root, &version_id);
+          release::release_fetch_succeeded(&target.root, &version_id);
         }
       }
       None => incomplete = true,

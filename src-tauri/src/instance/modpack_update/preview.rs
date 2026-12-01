@@ -20,9 +20,9 @@
 //! preview still downloads the whole archive, and [`accepts`] decides whether
 //! the plan computed from that archive is the one the player looked at.
 
-use super::commands::{compute_loader_change, LoaderChange};
 use super::diff::{ConflictKind, FileKey, DISABLED_SUFFIX};
 use super::plan::{compare, finish, requires_reinstall, Prepared};
+use super::plan::{compute_loader_change, LoaderChange};
 use super::range_zip::{read_listing, LocalSource, RangeSource, ZipEntry, ZipListing};
 use super::remote::{FileSource, RemoteFile, RemoteModpack};
 use super::sources::{assemble_remote, ArchiveFacts, LatestVersion};

@@ -337,3 +337,73 @@ pub(super) fn cancel_prepare(instance_id: &str) {
     }
   }
 }
+
+/// How the game client download of a first install stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum ClientState {
+  Pending,
+  Ready,
+  Failed(String),
+}
+
+/// Shared by the task that follows the game client download and the install
+/// that must not write into the instance before the client is in place.
+pub(super) struct ClientGate {
+  pub(super) state: Mutex<ClientState>,
+  pub(super) changed: tokio::sync::Notify,
+  pub(super) stop: AtomicBool,
+}
+
+impl ClientGate {
+  pub(super) fn new() -> Arc<Self> {
+    Arc::new(Self {
+      state: Mutex::new(ClientState::Pending),
+      changed: tokio::sync::Notify::new(),
+      stop: AtomicBool::new(false),
+    })
+  }
+
+  pub(super) fn set(&self, state: ClientState) {
+    if let Ok(mut current) = self.state.lock() {
+      *current = state;
+    }
+    self.changed.notify_waiters();
+  }
+
+  pub(super) fn state(&self) -> ClientState {
+    self
+      .state
+      .lock()
+      .map_or(ClientState::Pending, |state| state.clone())
+  }
+
+  pub(super) fn failure(&self) -> Option<crate::error::USTBLError> {
+    match self.state() {
+      ClientState::Failed(error) => Some(crate::error::USTBLError(error)),
+      _ => None,
+    }
+  }
+
+  /// Resolves with `Ready` or `Failed`, whichever the client download ends in.
+  pub(super) async fn settled(&self) -> ClientState {
+    loop {
+      let changed = self.changed.notified();
+      let state = self.state();
+      if state != ClientState::Pending {
+        return state;
+      }
+      changed.await;
+    }
+  }
+
+  /// Resolves once the client download has failed; never when it succeeds.
+  pub(super) async fn failed(&self) {
+    loop {
+      let changed = self.changed.notified();
+      if matches!(self.state(), ClientState::Failed(_)) {
+        return;
+      }
+      changed.await;
+    }
+  }
+}

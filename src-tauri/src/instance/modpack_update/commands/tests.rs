@@ -1,5 +1,6 @@
 use super::*;
 use crate::instance::models::misc::InstanceError;
+use crate::instance::modpack_update::resolution::remote_if_equivalent;
 
 #[derive(Clone, Default)]
 struct StageSink(Arc<Mutex<Vec<String>>>);
@@ -1492,18 +1493,6 @@ async fn a_discard_waits_until_the_install_job_releases_the_guard() {
   assert!(PlanGuard::acquire(&root).is_err());
   drop(taken);
   assert!(PlanGuard::acquire(&root).is_ok());
-}
-
-#[test]
-fn a_missing_release_record_is_fetched_at_most_twice_until_one_succeeds() {
-  let root = picked_root();
-  assert!(release_fetch_allowed(&root, "v1"));
-  assert!(release_fetch_allowed(&root, "v1"));
-  assert!(!release_fetch_allowed(&root, "v1"));
-  assert!(release_fetch_allowed(&root, "v2"));
-  release_fetch_succeeded(&root, "v1");
-  assert!(release_fetch_allowed(&root, "v1"));
-  let _ = fs::remove_dir_all(root);
 }
 
 #[test]

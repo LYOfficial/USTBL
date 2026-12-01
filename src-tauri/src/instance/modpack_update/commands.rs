@@ -8,19 +8,19 @@ use super::apply::{
 use super::diff::{Conflict, ConflictChoice, Diff};
 use super::file_diff::{self, FileDiffUnavailable, ModpackFileDiff};
 use super::local_update;
-use super::merge::merge_with_choices;
 use super::notice::{read_update_notice, write_update_notice, UpdateNotice};
 use super::optional::{self, OptionalFile};
 pub use super::plan::LoaderChange;
 pub use super::plan::UpdatePlan;
 use super::plan::{
-  compare, component_action, component_changes, count_local_changes, finish, invalidate_scan_cache,
-  next_component_fingerprint, requires_reinstall, resolve, ComponentAction, ComponentChange,
-  Prepared,
+  compare, component_action, component_changes, compute_loader_change, count_local_changes, finish,
+  invalidate_scan_cache, next_component_fingerprint, requires_reinstall, resolve, ComponentAction,
+  ComponentChange, Prepared,
 };
 use super::plan_cache::{self, PlanCache};
 use super::release;
 use super::remote::{ComponentPack, RemoteModpack};
+use super::resolution::{describe_conflict_resolutions, selected_hunk_contents};
 use super::restore::restore_component_profile;
 use super::sources::{download_param, latest_version, resolve_remote, LatestVersion, Payload};
 use crate::error::USTBLResult;

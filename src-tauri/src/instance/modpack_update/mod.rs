@@ -21,6 +21,7 @@ pub mod preview_fetch;
 pub mod range_zip;
 pub mod release;
 pub mod remote;
+pub mod resolution;
 pub mod restore;
 pub mod sources;
 

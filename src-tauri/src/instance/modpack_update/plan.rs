@@ -223,6 +223,15 @@ pub struct LoaderChange {
   pub to: BaselineLoader,
 }
 
+pub(super) fn compute_loader_change(
+  baseline: &BaselineLoader,
+  remote: &BaselineLoader,
+) -> Option<LoaderChange> {
+  let from = baseline.canonical();
+  let to = remote.canonical();
+  (to != from).then_some(LoaderChange { from, to })
+}
+
 #[derive(Debug, Clone, serde::Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdatePlan {

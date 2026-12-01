@@ -2732,11 +2732,11 @@ async fn a_preview_remote_is_never_applied() {
 #[tokio::test]
 async fn taking_every_remote_side_leaves_only_preexisting_added_files() {
   use crate::instance::helpers::modpack::baseline::BaselineFile;
-  use crate::instance::modpack_update::commands::selected_hunk_contents;
   use crate::instance::modpack_update::diff::ConflictChoice;
   use crate::instance::modpack_update::plan::{
     count_local_changes, prepare_with_contents, resolve,
   };
+  use crate::instance::modpack_update::resolution::selected_hunk_contents;
 
   let root = setup();
   root.write("mods/a.jar", "a1-edited");
@@ -2809,11 +2809,11 @@ async fn taking_every_remote_side_leaves_only_preexisting_added_files() {
 #[tokio::test]
 async fn keeping_local_hunks_still_caches_the_new_base() {
   use crate::instance::helpers::modpack::baseline::BaselineFile;
-  use crate::instance::modpack_update::commands::selected_hunk_contents;
   use crate::instance::modpack_update::diff::ConflictChoice;
   use crate::instance::modpack_update::plan::{
     count_local_changes, local_changes, prepare_with_contents, resolve,
   };
+  use crate::instance::modpack_update::resolution::selected_hunk_contents;
 
   let root = setup();
   root.write("config/c.toml", "x = 2\ny = 1\n");
@@ -2866,8 +2866,8 @@ async fn keeping_local_hunks_still_caches_the_new_base() {
 #[tokio::test]
 async fn unanswered_conflicts_take_the_new_version() {
   use crate::instance::helpers::modpack::baseline::BaselineFile;
-  use crate::instance::modpack_update::commands::selected_hunk_contents;
   use crate::instance::modpack_update::plan::{prepare_with_contents, resolve};
+  use crate::instance::modpack_update::resolution::selected_hunk_contents;
 
   let root = setup();
   root.write("config/c.toml", "x = 2\ny = 1\n");

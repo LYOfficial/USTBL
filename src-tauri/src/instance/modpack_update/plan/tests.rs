@@ -1789,7 +1789,7 @@ async fn ignored_spots_leave_unignored_conflicts_and_removed_file_choices() {
   assert!(local_source.contains("d=40"));
   let mut choices = BTreeMap::from([("config/a.toml#0".to_string(), ConflictChoice::KeepLocal)]);
   let merged =
-    crate::instance::modpack_update::commands::selected_hunk_contents(&prepared, &mut choices)
+    crate::instance::modpack_update::resolution::selected_hunk_contents(&prepared, &mut choices)
       .unwrap();
   let merged = String::from_utf8(merged["config/a.toml"].clone()).unwrap();
   assert!(merged.contains("b=2\n") && !merged.contains("b=20"));
@@ -1814,7 +1814,7 @@ async fn ignored_spots_leave_unignored_conflicts_and_removed_file_choices() {
   assert_eq!(operations[0].write, None);
   assert!(operations[0].write_local);
   let contents =
-    crate::instance::modpack_update::commands::selected_hunk_contents(&prepared, &mut choices)
+    crate::instance::modpack_update::resolution::selected_hunk_contents(&prepared, &mut choices)
       .unwrap();
   let restored = String::from_utf8(contents["config/a.toml"].clone()).unwrap();
   assert!(restored.contains("b=2\n") && !restored.contains("b=20"));
