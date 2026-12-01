@@ -1079,6 +1079,35 @@ fn is_known_game_directory(config: &LauncherConfig, directory: &GameDirectory) -
     .any(|known| known.name == directory.name && same_existing_path(&known.dir, &directory.dir))
 }
 
+fn is_safe_path_token(value: &str) -> bool {
+  !value.is_empty()
+    && value != "."
+    && value != ".."
+    && !value.contains("..")
+    && !value.contains(['/', '\\', ':', '\0'])
+}
+
+fn validate_create_instance_inputs(
+  name: &str,
+  mod_loader_version: &str,
+  optifine_filename: Option<&str>,
+) -> USTBLResult<()> {
+  if !sanitize_filename::is_sanitized(name)
+    || !crate::utils::fs::is_plain_file_name(Path::new(name))
+  {
+    return Err(InstanceError::InvalidNameError.into());
+  }
+  if !mod_loader_version.is_empty() && !is_safe_path_token(mod_loader_version) {
+    return Err(InstanceError::InvalidSourcePath.into());
+  }
+  if let Some(filename) = optifine_filename {
+    if !crate::utils::fs::is_plain_file_name(Path::new(filename)) {
+      return Err(InstanceError::InvalidSourcePath.into());
+    }
+  }
+  Ok(())
+}
+
 #[tauri::command]
 pub async fn create_instance(
   app: AppHandle,
@@ -1103,6 +1132,12 @@ pub async fn create_instance(
     }
     get_source_priority_list(&launcher_config)
   };
+
+  validate_create_instance_inputs(
+    &name,
+    &mod_loader.version,
+    optifine.as_ref().map(|info| info.filename.as_str()),
+  )?;
 
   // The frontend checks the folder first; this is the check that counts. Creating
   // the directory claims the name, so two creations cannot both pass.
@@ -2053,6 +2088,30 @@ mod origin_tests {
       },
     ] {
       assert!(creation_origin(Some(broken), "1.21.1", ModLoaderType::Unknown).is_none());
+    }
+  }
+
+  #[test]
+  fn create_instance_inputs_reject_traversal_names_and_loader_versions() {
+    assert!(validate_create_instance_inputs("My Pack 1.20.1", "47.4.28", None).is_ok());
+    assert!(validate_create_instance_inputs("Pack", "", Some("OptiFine_1.20.1.jar")).is_ok());
+    for bad_name in ["", ".", "..", "../escape", r"..\..\escape", "a/b", "CON"] {
+      assert!(
+        validate_create_instance_inputs(bad_name, "", None).is_err(),
+        "expected name to be rejected: {bad_name}"
+      );
+    }
+    for bad_loader in ["../evil", "47.4.0/../../x", r"47\evil", "47:evil"] {
+      assert!(
+        validate_create_instance_inputs("ValidPack", bad_loader, None).is_err(),
+        "expected loader version to be rejected: {bad_loader}"
+      );
+    }
+    for bad_optifine in ["../evil.jar", "sub/optifine.jar", r"C:\optifine.jar"] {
+      assert!(
+        validate_create_instance_inputs("ValidPack", "", Some(bad_optifine)).is_err(),
+        "expected optifine filename to be rejected: {bad_optifine}"
+      );
     }
   }
 

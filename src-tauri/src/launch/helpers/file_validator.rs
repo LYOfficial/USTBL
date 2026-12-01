@@ -103,7 +103,8 @@ pub async fn get_invalid_library_files(
   }
 
   let futs = artifacts.into_iter().map(move |artifact| async move {
-    let file_path = library_path.join(&artifact.path);
+    let relative = safe_relative_library_path(&artifact.path)?;
+    let file_path = library_path.join(relative);
     let exists = fs::try_exists(&file_path).await?;
     let size_matches = !exists
       || artifact.size <= 0
@@ -157,8 +158,45 @@ pub struct LibraryParts {
   pub extension: String,
 }
 
+fn is_safe_library_segment(segment: &str) -> bool {
+  !segment.is_empty()
+    && segment != "."
+    && segment != ".."
+    && !segment.contains(['/', '\\', ':', '\0'])
+}
+
+/// Validates a declared Maven/library relative path so it cannot escape the
+/// libraries root via `..`, root prefixes, or Windows drive/backslash tricks.
+pub fn safe_relative_library_path(raw: &str) -> USTBLResult<PathBuf> {
+  if raw.is_empty() || raw.contains(['\\', ':', '\0']) {
+    return Err(InstanceError::InvalidSourcePath.into());
+  }
+  let mut result = PathBuf::new();
+  let mut count = 0usize;
+  for component in Path::new(raw).components() {
+    match component {
+      std::path::Component::Normal(part) => {
+        let s = part.to_str().ok_or(InstanceError::InvalidSourcePath)?;
+        if s.is_empty() || s == "." || s == ".." {
+          return Err(InstanceError::InvalidSourcePath.into());
+        }
+        result.push(part);
+        count += 1;
+      }
+      _ => return Err(InstanceError::InvalidSourcePath.into()),
+    }
+  }
+  if count == 0 {
+    return Err(InstanceError::InvalidSourcePath.into());
+  }
+  Ok(result)
+}
+
 pub fn parse_library_name(name: &str, native: Option<String>) -> USTBLResult<LibraryParts> {
   let parts: Vec<&str> = name.split('@').collect();
+  if parts.len() > 2 {
+    return Err(InstanceError::InvalidSourcePath.into());
+  }
   let file_ext = if parts.len() > 1 {
     parts[1].to_string()
   } else {
@@ -171,6 +209,14 @@ pub fn parse_library_name(name: &str, native: Option<String>) -> USTBLResult<Lib
     if let Some(native) = native {
       name_split.push(native);
     }
+    let group_segments: Vec<&str> = name_split[0].split('.').collect();
+    if group_segments.is_empty()
+      || group_segments
+        .iter()
+        .any(|segment| !is_safe_library_segment(segment))
+    {
+      return Err(InstanceError::InvalidSourcePath.into());
+    }
     let pack_name = name_split[1].clone();
     let pack_version = name_split[2].clone();
     let classifier = if name_split.len() > 3 {
@@ -178,6 +224,15 @@ pub fn parse_library_name(name: &str, native: Option<String>) -> USTBLResult<Lib
     } else {
       None
     };
+    if !is_safe_library_segment(&pack_name)
+      || !is_safe_library_segment(&pack_version)
+      || !is_safe_library_segment(&file_ext)
+      || classifier
+        .as_deref()
+        .is_some_and(|c| !is_safe_library_segment(c))
+    {
+      return Err(InstanceError::InvalidSourcePath.into());
+    }
     let path = name_split[0].replace('.', "/");
     Ok(LibraryParts {
       path,
@@ -295,9 +350,9 @@ pub fn get_nonnative_library_paths(
       .map(|a| a.path.as_str())
       .filter(|p| !p.is_empty());
     let path = if let Some(path) = declared {
-      path.to_string()
+      safe_relative_library_path(path)?
     } else {
-      convert_library_name_to_path(&library.name, None)?
+      safe_relative_library_path(&convert_library_name_to_path(&library.name, None)?)?
     };
     result.push(library_path.join(path));
   }
@@ -326,9 +381,9 @@ pub fn get_native_library_paths(
           .map(|a| a.path.as_str())
           .filter(|p| !p.is_empty());
         let path = if let Some(path) = declared {
-          path.to_string()
+          safe_relative_library_path(path)?
         } else {
-          convert_library_name_to_path(&library.name, Some(native))?
+          safe_relative_library_path(&convert_library_name_to_path(&library.name, Some(native))?)?
         };
         #[cfg(target_os = "linux")]
         {
@@ -588,5 +643,51 @@ mod tests {
         max_attempts: VANILLA_DOWNLOAD_ATTEMPTS
       }
     );
+  }
+
+  #[test]
+  fn library_paths_reject_traversal_and_absolute_paths() {
+    use crate::instance::helpers::client_json::McClientInfo;
+    for bad in [
+      "../escape.jar",
+      "a/../../escape.jar",
+      "/etc/passwd",
+      r"C:\Windows\evil.jar",
+      "a\\b.jar",
+      "",
+    ] {
+      assert!(
+        super::safe_relative_library_path(bad).is_err(),
+        "expected invalid library path: {bad}"
+      );
+    }
+    for bad_coord in [
+      "net.minecraftforge:forge:../../evil",
+      "net..evil:pkg:1.0",
+      "com.example:../evil:1.0",
+      "com.example:pkg:1.0@jar/../../x",
+    ] {
+      assert!(
+        super::parse_library_name(bad_coord, None).is_err(),
+        "expected invalid maven coordinate: {bad_coord}"
+      );
+    }
+    let info: McClientInfo = serde_json::from_value(serde_json::json!({
+      "libraries": [
+        {
+          "name": "com.example:safe:1.0",
+          "downloads": {
+            "artifact": {
+              "path": "../../escape.jar",
+              "sha1": "",
+              "size": 0,
+              "url": ""
+            }
+          }
+        }
+      ]
+    }))
+    .unwrap();
+    assert!(super::get_nonnative_library_paths(&info, std::path::Path::new("libraries")).is_err());
   }
 }
