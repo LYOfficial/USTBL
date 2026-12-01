@@ -15,8 +15,8 @@ use crate::storage::Storage;
 use crate::tasks::{
   commands::schedule_progressive_task_group, monitor::TaskMonitor, streams::desc::PDesc, PTaskParam,
 };
-use crate::utils::fs::{generate_unique_filename, get_subdirectories};
-use crate::utils::string::camel_to_snake_case;
+use crate::utils::fs::{generate_unique_filename, get_subdirectories, is_plain_file_name};
+use crate::utils::string::{camel_to_snake_case, snake_to_camel_case};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -26,6 +26,50 @@ use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_http::reqwest;
 use tauri_plugin_opener::reveal_item_in_dir;
+
+const SYNC_LOCAL_FIELDS: &[&str] = &[
+  "run_count",
+  "local_game_directories",
+  "extra_java_paths",
+  "global_game_config.game_java.exec_path",
+  "global_game_config.advanced.custom_commands.precall_command",
+  "global_game_config.advanced.custom_commands.post_exit_command",
+  "global_game_config.advanced.custom_commands.wrapper_launcher",
+  "global_game_config.advanced.jvm.args",
+  "download.proxy",
+  "download.cache.directory",
+];
+
+const BACKGROUND_EXTENSIONS: [&str; 5] = ["jpg", "jpeg", "png", "gif", "webp"];
+
+fn remove_sync_field(value: &mut Value, path: &str) {
+  let mut components = path.split('.').peekable();
+  let mut current = value;
+  while let Some(component) = components.next() {
+    let key = snake_to_camel_case(component);
+    if components.peek().is_none() {
+      if let Some(object) = current.as_object_mut() {
+        object.remove(&key);
+      }
+      return;
+    }
+    let Some(next) = current
+      .as_object_mut()
+      .and_then(|object| object.get_mut(&key))
+    else {
+      return;
+    };
+    current = next;
+  }
+}
+
+fn config_for_sync_export(config: LauncherConfig) -> Result<Value, serde_json::Error> {
+  let mut value = serde_json::to_value(config)?;
+  for key in SYNC_LOCAL_FIELDS {
+    remove_sync_field(&mut value, key);
+  }
+  Ok(value)
+}
 
 #[tauri::command]
 pub fn retrieve_launcher_config(app: AppHandle) -> USTBLResult<LauncherConfig> {
@@ -64,7 +108,7 @@ pub async fn export_launcher_config(
   client: tauri::State<'_, reqwest::Client>,
 ) -> USTBLResult<String> {
   let binding = app.state::<Mutex<LauncherConfig>>();
-  let state = { binding.lock()?.clone() };
+  let state = config_for_sync_export(binding.lock()?.clone())?;
   match client
     .post("https://mc.sjtu.cn/api-sjmcl/settings")
     .json(&json!({
@@ -122,8 +166,7 @@ pub async fn import_launcher_config(
         let binding = app.state::<Mutex<LauncherConfig>>();
         let mut state = binding.lock()?;
 
-        let preserved_fields = &["run_count", "local_game_directories", "extra_java_paths"];
-        state.replace_with_preserved(new_config, preserved_fields);
+        state.replace_with_preserved(new_config, SYNC_LOCAL_FIELDS);
         state.save()?;
 
         Ok(state.clone())
@@ -149,6 +192,16 @@ pub fn reveal_launcher_config() -> USTBLResult<()> {
   reveal_item_in_dir(file_path).map_err(USTBLError::from)
 }
 
+fn is_background_file_name(file_name: &str) -> bool {
+  let path = Path::new(file_name);
+  is_plain_file_name(path)
+    && path
+      .extension()
+      .and_then(|extension| extension.to_str())
+      .map(|extension| extension.to_ascii_lowercase())
+      .is_some_and(|extension| BACKGROUND_EXTENSIONS.contains(&extension.as_str()))
+}
+
 #[tauri::command]
 pub fn retrieve_custom_background_list(app: AppHandle) -> USTBLResult<Vec<String>> {
   let custom_bg_dir = app
@@ -159,18 +212,12 @@ pub fn retrieve_custom_background_list(app: AppHandle) -> USTBLResult<Vec<String
     return Ok(Vec::new());
   }
 
-  let valid_extensions = ["jpg", "jpeg", "png", "gif", "webp"];
-
   let file_names: Vec<String> = fs::read_dir(custom_bg_dir)?
     .filter_map(|entry| entry.ok())
     .filter_map(|entry| {
       let file_name = entry.file_name().into_string().ok()?;
-      let extension = Path::new(&file_name)
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .map(|ext| ext.to_lowercase());
 
-      if extension.is_some() && valid_extensions.contains(&extension.unwrap().as_str()) {
+      if is_background_file_name(&file_name) {
         Some(file_name)
       } else {
         None
@@ -206,6 +253,9 @@ pub fn add_custom_background(app: AppHandle, source_src: String) -> USTBLResult<
 
 #[tauri::command]
 pub fn delete_custom_background(app: AppHandle, file_name: String) -> USTBLResult<()> {
+  if !is_background_file_name(&file_name) {
+    return Err(LauncherConfigError::FileDeletionFailed.into());
+  }
   let custom_bg_dir = app
     .path()
     .resolve::<PathBuf>("UserContent/Backgrounds".into(), BaseDirectory::AppData)?;
@@ -251,6 +301,21 @@ pub async fn download_mojang_java(app: AppHandle, version: String) -> USTBLResul
   .await?;
 
   Ok(())
+}
+
+#[tauri::command]
+pub fn game_directory_exists(app: AppHandle, dir: String) -> USTBLResult<bool> {
+  let directory = PathBuf::from(dir);
+  let binding = app.state::<Mutex<LauncherConfig>>();
+  let state = binding.lock()?;
+  if !state
+    .local_game_directories
+    .iter()
+    .any(|known| known.dir == directory)
+  {
+    return Err(LauncherConfigError::GameDirNotExist.into());
+  }
+  directory.try_exists().map_err(Into::into)
 }
 
 #[tauri::command]
@@ -428,22 +493,127 @@ pub async fn download_launcher_update(app: AppHandle, version: VersionMetaInfo) 
 }
 
 #[tauri::command]
+pub async fn verify_launcher_update(downloaded_filename: String) -> USTBLResult<String> {
+  Ok(
+    updater::verify_downloaded_update(&downloaded_filename)
+      .await?
+      .version,
+  )
+}
+
+#[tauri::command]
 pub async fn install_launcher_update(
   app: AppHandle,
   downloaded_filename: String,
   restart: bool,
 ) -> USTBLResult<()> {
+  // Re-hash at the execution boundary; the confirmation check is not a capability.
+  let update = updater::verify_downloaded_update(&downloaded_filename).await?;
   #[cfg(target_os = "windows")]
   {
-    updater::install_update_windows(&app, downloaded_filename, restart).await
+    updater::install_update_windows(&app, update.path, restart).await
   }
   #[cfg(target_os = "macos")]
   {
-    updater::install_update_macos(&app, downloaded_filename, restart).await
+    updater::install_update_macos(&app, update.path, update.version, restart).await
   }
   #[cfg(target_os = "linux")]
   {
+    let _ = update;
     Ok(()) // No supported
+  }
+}
+
+#[cfg(test)]
+mod background_path_tests {
+  use super::*;
+
+  #[test]
+  fn background_deletion_accepts_only_plain_image_file_names() {
+    for name in ["image.png", "photo.JPG", "animated.webp"] {
+      assert!(is_background_file_name(name), "{name}");
+    }
+    for name in ["../secret.txt", "folder/image.png", "image.exe", "image"] {
+      assert!(!is_background_file_name(name), "{name}");
+    }
+  }
+}
+
+#[cfg(test)]
+mod sync_config_tests {
+  use super::*;
+  use crate::partial::PartialAccess;
+
+  fn local_config() -> LauncherConfig {
+    let mut config = LauncherConfig::default();
+    config.run_count = 42;
+    config.local_game_directories = vec![GameDirectory {
+      name: "Local games".into(),
+      dir: PathBuf::from(r"D:\Games"),
+    }];
+    config.extra_java_paths = vec![r"D:\Java\bin\javaw.exe".into()];
+    config.global_game_config.game_java.exec_path = r"D:\Java\bin\javaw.exe".into();
+    config
+      .global_game_config
+      .advanced
+      .custom_commands
+      .precall_command = "pre-call".into();
+    config
+      .global_game_config
+      .advanced
+      .custom_commands
+      .post_exit_command = "post-exit".into();
+    config
+      .global_game_config
+      .advanced
+      .custom_commands
+      .wrapper_launcher = "wrapper".into();
+    config.global_game_config.advanced.jvm.args = "-Xmx4G".into();
+    config.download.proxy.enabled = true;
+    config.download.proxy.host = "127.0.0.1".into();
+    config.download.proxy.port = 7890;
+    config.download.cache.directory = PathBuf::from(r"D:\Cache");
+    config
+  }
+
+  #[test]
+  fn sync_import_preserves_local_execution_and_network_fields() {
+    let local = local_config();
+    let mut incoming = LauncherConfig::default();
+    incoming.general.general.language = "en".into();
+    incoming.states.instance_groups.order = vec!["custom".into()];
+    incoming.discover_source_endpoints = vec![("https://example.com/rss".into(), true)];
+    let mut merged = local.clone();
+
+    merged.replace_with_preserved(incoming, SYNC_LOCAL_FIELDS);
+
+    for key in SYNC_LOCAL_FIELDS {
+      assert_eq!(
+        merged.access(key).unwrap(),
+        local.access(key).unwrap(),
+        "{key}"
+      );
+    }
+    assert_eq!(merged.general.general.language, "en");
+    assert_eq!(merged.states.instance_groups.order, vec!["custom"]);
+    assert_eq!(
+      merged.discover_source_endpoints,
+      vec![("https://example.com/rss".into(), true)]
+    );
+  }
+
+  #[test]
+  fn sync_export_does_not_upload_local_execution_or_network_values() {
+    let exported = config_for_sync_export(local_config()).unwrap();
+
+    for key in SYNC_LOCAL_FIELDS {
+      let value = key.split('.').try_fold(&exported, |current, component| {
+        current.get(snake_to_camel_case(component))
+      });
+      assert_eq!(value, None, "{key}");
+    }
+    // v0.5.4 can still import the object with these defaulted fields omitted.
+    serde_json::from_value::<LauncherConfig>(exported).unwrap();
   }
 }
 
