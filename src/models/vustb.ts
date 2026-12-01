@@ -23,6 +23,7 @@ export interface VustbAccount {
   username: string;
   avatarUrl: string;
   userGroup: string;
+  modpackPublishEnabled?: boolean;
   pixelPoints: number;
   shellPoints: number;
   profiles: VustbProfile[];
@@ -40,7 +41,9 @@ const MANAGER_GROUPS = new Set([
 ]);
 
 export const isVustbManager = (account: VustbAccount | null): boolean =>
-  !!account && MANAGER_GROUPS.has(account.userGroup);
+  !!account &&
+  (MANAGER_GROUPS.has(account.userGroup) ||
+    Boolean(account.modpackPublishEnabled));
 
 // Groups allowed to delete a whole campus modpack.
 const ADMIN_GROUPS = new Set(["super_admin", "admin"]);

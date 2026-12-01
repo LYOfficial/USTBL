@@ -39,6 +39,8 @@ struct LauncherAccountResponse {
 struct UserInfoResponse {
   #[serde(default, alias = "group", alias = "userGroup")]
   user_group: String,
+  #[serde(default, alias = "modpackPublishEnabled")]
+  modpack_publish_enabled: bool,
 }
 
 #[derive(Deserialize)]
@@ -479,6 +481,7 @@ pub async fn fetch_account(
     },
     avatar_url: absolute_vustb_url(user_info.avatar_url),
     user_group: permission.user_group,
+    modpack_publish_enabled: permission.modpack_publish_enabled,
     pixel_points: user_info.pixel_points,
     shell_points: user_info.shell_points,
     profiles: profiles.into_profiles(),
@@ -504,6 +507,7 @@ pub async fn fetch_current_account(
     },
     avatar_url: absolute_vustb_url(user_info.avatar_url),
     user_group: permission.user_group,
+    modpack_publish_enabled: permission.modpack_publish_enabled,
     pixel_points: user_info.pixel_points,
     shell_points: user_info.shell_points,
     profiles: profiles.into_profiles(),
@@ -730,6 +734,7 @@ mod tests {
       username: "user".to_string(),
       avatar_url: String::new(),
       user_group: "user".to_string(),
+      modpack_publish_enabled: false,
       pixel_points: 0,
       shell_points: 0,
       profiles: vec![],
