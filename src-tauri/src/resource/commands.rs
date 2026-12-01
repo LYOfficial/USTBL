@@ -204,7 +204,16 @@ fn new_mod_download_path(path: &Path) -> PathBuf {
 fn finalize_mod_file(query: &ModUpdateQuery, mods_dir: &Path) -> std::io::Result<()> {
   let new_file_path = mods_dir.join(&query.file_name);
   let temporary = new_mod_download_path(&new_file_path);
-  if query.old_file_path != new_file_path.to_string_lossy().to_string() {
+  if query.old_file_path != new_file_path.to_string_lossy() {
+    if new_file_path.exists() {
+      return Err(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        format!(
+          "Refused to overwrite unrelated mod file {}",
+          new_file_path.display()
+        ),
+      ));
+    }
     let old_backup_path = format!("{}.old", query.old_file_path);
     std::fs::rename(&query.old_file_path, &old_backup_path)?;
     if let Err(error) = std::fs::rename(&temporary, &new_file_path) {
@@ -352,6 +361,20 @@ mod mod_update_tests {
     fs::create_dir(&target).unwrap();
     assert!(finalize_mod_file(&query(&dir.0, "old.jar"), &dir.0).is_err());
     assert_eq!(fs::read(&old).unwrap(), b"old");
+  }
+
+  #[test]
+  fn a_renamed_mod_refuses_to_overwrite_an_existing_unrelated_mod() {
+    let dir = TempDir::new("mod-finalize-no-clobber");
+    let old = dir.0.join("old.jar");
+    let unrelated = dir.0.join("new.jar");
+    let temp = dir.0.join(".new.jar.new");
+    fs::write(&old, b"old").unwrap();
+    fs::write(&unrelated, b"unrelated").unwrap();
+    fs::write(&temp, b"new").unwrap();
+    assert!(finalize_mod_file(&query(&dir.0, "old.jar"), &dir.0).is_err());
+    assert_eq!(fs::read(&old).unwrap(), b"old");
+    assert_eq!(fs::read(&unrelated).unwrap(), b"unrelated");
   }
 
   #[test]

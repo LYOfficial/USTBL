@@ -876,8 +876,13 @@ fn replace_relogged_player(
   state: &mut AccountInfo,
   player_id: &str,
   new_player: PlayerInfo,
+  had_vustb_session: bool,
 ) -> USTBLResult<()> {
-  let tokens = if is_vustb_player(&new_player) {
+  let is_vustb = is_vustb_player(&new_player);
+  if is_vustb && new_player.id != player_id {
+    return Err(AccountError::Invalid.into());
+  }
+  let tokens = if is_vustb {
     Some(OAuthTokens {
       access_token: new_player
         .access_token
@@ -895,8 +900,12 @@ fn replace_relogged_player(
     .find(|player| player.id == player_id)
     .ok_or(AccountError::NotFound)?;
   *player = new_player;
+  // Do not revive a vUSTB session that the user explicitly logged out while
+  // the relogin OAuth request was in flight.
   if let Some(tokens) = tokens {
-    vustb::apply_tokens(state, &tokens);
+    if !had_vustb_session || state.vustb_session.is_some() {
+      vustb::apply_tokens(state, &tokens);
+    }
   }
   Ok(())
 }
@@ -910,6 +919,7 @@ pub async fn relogin_player_oauth(
   let account_binding = app.state::<Mutex<AccountInfo>>();
 
   let cloned_account_state = account_binding.lock()?.clone();
+  let had_vustb_session = cloned_account_state.vustb_session.is_some();
 
   let old_player = cloned_account_state
     .players
@@ -945,7 +955,12 @@ pub async fn relogin_player_oauth(
 
   {
     let mut account_state = account_binding.lock()?;
-    replace_relogged_player(&mut account_state, &player_id, new_player)?;
+    replace_relogged_player(
+      &mut account_state,
+      &player_id,
+      new_player,
+      had_vustb_session,
+    )?;
     account_state.save()?;
   }
 
@@ -1365,7 +1380,7 @@ mod relogin_tests {
     player.access_token = Some("new-access".into());
     player.refresh_token = Some("new-refresh".into());
 
-    replace_relogged_player(&mut state, "cloud", player).unwrap();
+    replace_relogged_player(&mut state, "cloud", player, true).unwrap();
 
     let session = state.vustb_session.unwrap();
     assert_eq!(session.access_token, "new-access");
@@ -1377,13 +1392,30 @@ mod relogin_tests {
   }
 
   #[test]
+  fn vustb_relogin_rejects_mismatched_player_and_does_not_revive_logged_out_session() {
+    let mut state = state();
+    let mut mismatched = state.players[0].clone();
+    mismatched.id = "someone-else".into();
+    mismatched.access_token = Some("new-access".into());
+    assert!(replace_relogged_player(&mut state, "cloud", mismatched, true).is_err());
+
+    // Simulate user logging out of vUSTB while relogin OAuth was in flight.
+    state.vustb_session = None;
+    let mut player = state.players[0].clone();
+    player.access_token = Some("new-access".into());
+    replace_relogged_player(&mut state, "cloud", player, true).unwrap();
+    assert!(state.vustb_session.is_none());
+    assert_eq!(state.players[0].access_token.as_deref(), Some("new-access"));
+  }
+
+  #[test]
   fn unrelated_relogin_does_not_touch_the_vustb_session() {
     let mut state = state();
     let mut player = state.players[0].clone();
     player.auth_server_url = Some("https://other.example/skinapi/".into());
     player.access_token = Some("other-access".into());
 
-    replace_relogged_player(&mut state, "cloud", player).unwrap();
+    replace_relogged_player(&mut state, "cloud", player, true).unwrap();
 
     assert_eq!(
       state.players[0].access_token.as_deref(),

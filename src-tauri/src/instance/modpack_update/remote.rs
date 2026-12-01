@@ -544,9 +544,15 @@ impl RemoteModpack {
         return Err(InstanceError::ModpackUpdateRemoteInvalid.into());
       }
       let lowered = rule.path.to_lowercase();
+      let first_trimmed = lowered
+        .split('/')
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches(['.', ' ']);
       if rule.path.ends_with('/')
         || lowered == UPDATE_DIR
         || lowered.starts_with(&format!("{UPDATE_DIR}/"))
+        || first_trimmed == UPDATE_DIR
         || lowered.ends_with(super::diff::DISABLED_SUFFIX)
         || lowered == "patches"
         || lowered.starts_with("patches/")
@@ -1006,5 +1012,26 @@ mod tests {
     reversed.files.reverse();
     assert_eq!(remote.content_hash(), reversed.content_hash());
     assert_ne!(remote.content_hash(), pack(&["a"]).content_hash());
+  }
+
+  #[test]
+  fn rules_targeting_update_dir_with_windows_trailing_dots_or_spaces_are_rejected() {
+    for bad in [
+      ".ustbl-update./journal.json",
+      ".ustbl-update /journal.json",
+      ".ustbl-update.",
+    ] {
+      let mut remote = pack(&["mods/a.jar"]);
+      remote.rules_manifest = true;
+      remote.rules.push(RemoteRule {
+        kind: RuleKind::File,
+        path: bad.into(),
+        state: RuleState::Ignore,
+      });
+      assert!(
+        remote.validate("Test").is_err(),
+        "expected rule path to be rejected: {bad}"
+      );
+    }
   }
 }

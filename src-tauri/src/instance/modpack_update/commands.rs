@@ -1969,6 +1969,13 @@ async fn unlink_origin(app: &AppHandle, instance_id: &str, target: &Target) -> U
       .root
       .join(crate::instance::constants::INSTANCE_CFG_FILE_NAME),
   )?;
+  // Clear stored identity before removing local metadata files so a crash
+  // mid-unlink cannot leave an instance pointing at deleted baseline data.
+  store_instance(app, instance_id, |instance| {
+    instance.origin = None;
+    instance.modpack_version = None;
+  })
+  .await?;
   match fs::remove_file(&baseline_path) {
     Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
     result => result?,
@@ -1976,11 +1983,6 @@ async fn unlink_origin(app: &AppHandle, instance_id: &str, target: &Target) -> U
   release::remove(&target.root)?;
   super::ignores::remove(&target.root);
   plan_cache::clear_plan_cache(&target.root);
-  store_instance(app, instance_id, |instance| {
-    instance.origin = None;
-    instance.modpack_version = None;
-  })
-  .await?;
   invalidate_scan_cache(&target.root);
   Ok(())
 }

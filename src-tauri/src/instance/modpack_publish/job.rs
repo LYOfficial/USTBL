@@ -312,11 +312,41 @@ fn record_failure(record: &mut JobRecord, failure: &ExecuteFailure) -> Option<St
   }
 }
 
+const MAX_UPLOAD_PART_SIZE: u64 = 128 * 1024 * 1024;
+const MAX_UPLOAD_PART_COUNT: u32 = 100_000;
+
+/// Validate server-supplied multipart upload parameters against `total` so
+/// `part_length` cannot underflow and `read_part` cannot allocate unbounded memory.
+pub(crate) fn validate_upload_parts(
+  total: u64,
+  part_size: u64,
+  part_count: u32,
+) -> USTBLResult<()> {
+  if total == 0
+    || part_size == 0
+    || part_size > MAX_UPLOAD_PART_SIZE
+    || part_count == 0
+    || part_count > MAX_UPLOAD_PART_COUNT
+  {
+    return Err(USTBLError("平台返回的分片上传参数无效".into()));
+  }
+  let min_exclusive = part_size
+    .checked_mul(u64::from(part_count - 1))
+    .ok_or_else(|| USTBLError("平台返回的分片上传参数无效".into()))?;
+  let max_inclusive = part_size
+    .checked_mul(u64::from(part_count))
+    .ok_or_else(|| USTBLError("平台返回的分片上传参数无效".into()))?;
+  if total <= min_exclusive || total > max_inclusive {
+    return Err(USTBLError("平台返回的分片上传参数与包大小不匹配".into()));
+  }
+  Ok(())
+}
+
 /// Length of part `n` (1-based, as the server numbers them): every part is
 /// `part_size` long except the last, which takes whatever remains.
 fn part_length(total: u64, part_size: u64, count: u32, n: u32) -> u64 {
   if n == count {
-    total - part_size * (count as u64 - 1)
+    total.saturating_sub(part_size.saturating_mul(u64::from(count.saturating_sub(1))))
   } else {
     part_size
   }
@@ -1092,6 +1122,7 @@ impl PublishJob {
     total: u64,
     tick: &mut tokio::time::Interval,
   ) -> USTBLResult<UploadRoundOutcome> {
+    validate_upload_parts(total, upload.part_size, upload.part_count)?;
     let stored: u64 = received
       .iter()
       .map(|n| part_length(total, upload.part_size, upload.part_count, *n))
@@ -1843,6 +1874,23 @@ mod tests {
     let other = json!({ "code": "SOME_OTHER_CONFLICT", "message": "nope" });
     assert_eq!(restart_generation(Some(&other), 3), None);
     assert_eq!(restart_generation(None, 3), None);
+  }
+
+  #[test]
+  fn upload_part_parameters_reject_underflow_and_unbounded_values() {
+    assert!(validate_upload_parts(100, 64, 2).is_ok());
+    assert!(validate_upload_parts(64, 64, 1).is_ok());
+    assert!(validate_upload_parts(0, 64, 1).is_err());
+    assert!(validate_upload_parts(100, 0, 1).is_err());
+    assert!(validate_upload_parts(100, 64, 0).is_err());
+    // part_count too high for total would underflow total - part_size * (count - 1).
+    assert!(validate_upload_parts(100, 64, 3).is_err());
+    // part_count too low to cover total.
+    assert!(validate_upload_parts(200, 64, 2).is_err());
+    // part_size exceeding the upper bound.
+    assert!(validate_upload_parts(256 * 1024 * 1024, 256 * 1024 * 1024, 1).is_err());
+    assert_eq!(part_length(100, 64, 2, 1), 64);
+    assert_eq!(part_length(100, 64, 2, 2), 36);
   }
 
   #[test]

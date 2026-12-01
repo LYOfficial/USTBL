@@ -12,6 +12,7 @@ use crate::instance::helpers::loader::optifine::download_optifine_libraries;
 use crate::instance::helpers::loader::optifine::{
   download_optifine_installer, finish_optifine_install,
 };
+use crate::instance::helpers::loader_lifecycle::edit_config;
 use crate::instance::helpers::loader_lifecycle::{
   claim_install, complete_install, loader_patch_ready, optifine_patch_ready, preparation_allowed,
   LOADER_LIFECYCLE,
@@ -54,7 +55,6 @@ use crate::instance::models::misc::{
 };
 use crate::instance::models::world::base::WorldInfo;
 use crate::instance::models::world::level::LevelData;
-use crate::instance::modpack_update::commands::store_instance;
 use crate::launch::helpers::file_validator::{get_invalid_assets, get_invalid_library_files};
 use crate::launcher_config::helpers::misc::get_global_game_config;
 use crate::launcher_config::models::{GameConfig, GameDirectory, LauncherConfig};
@@ -261,12 +261,16 @@ pub async fn delete_instance(
       .clone()
   };
 
-  tauri::async_runtime::spawn_blocking(move || -> USTBLResult<()> {
-    remove_instance_blocking(&app, &instance_id, &version_path, |progress| {
-      let _ = on_progress.send(progress);
+  LOADER_LIFECYCLE
+    .run(async move {
+      tauri::async_runtime::spawn_blocking(move || -> USTBLResult<()> {
+        remove_instance_blocking(&app, &instance_id, &version_path, |progress| {
+          let _ = on_progress.send(progress);
+        })
+      })
+      .await?
     })
-  })
-  .await?
+    .await
 }
 
 /// Delete an instance's files, forget it and move the selection off it.
@@ -1759,13 +1763,25 @@ pub(crate) async fn switch_mod_loader(
     remove_fabric_api_mods(mods_dir).await?;
   }
 
-  save_json_async(&version_info, &json_path).await?;
+  // Serialize the client json write and ustblcfg.json update under
+  // LOADER_LIFECYCLE so concurrent loader switches or refreshes cannot interleave.
   let next_loader = mod_loader.clone();
-  store_instance(&app, &instance_id, move |stored| {
-    stored.mod_loader = next_loader;
-  })
-  .await
-  .map_err(|_| InstanceError::FileCreationFailed)?;
+  LOADER_LIFECYCLE
+    .run(async {
+      save_json_async(&version_info, &json_path).await?;
+      let updated = edit_config(&instance, move |stored| {
+        stored.mod_loader = next_loader;
+      })
+      .await
+      .map_err(|_| InstanceError::FileCreationFailed)?;
+      let binding = app.state::<Mutex<HashMap<String, Instance>>>();
+      let mut instances = binding.lock()?;
+      if let Some(entry) = instances.get_mut(&instance_id) {
+        *entry = updated;
+      }
+      Ok::<(), crate::error::USTBLError>(())
+    })
+    .await?;
 
   schedule_progressive_task_group(
     app.clone(),
