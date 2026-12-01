@@ -290,6 +290,7 @@ const UpdateModpackModal: React.FC<UpdateModpackModalProps> = ({
 
   const replanForPicks = useCallback(async () => {
     if (replanInFlight.current) return;
+    const round = roundRef.current;
     replanInFlight.current = true;
     setReplanning(true);
     try {
@@ -300,6 +301,7 @@ const UpdateModpackModal: React.FC<UpdateModpackModalProps> = ({
           instanceId,
           asked
         );
+        if (roundRef.current !== round) return;
         if (response.status === "success") {
           plannedPicksRef.current = asked;
           setPlan(response.data);
@@ -316,7 +318,9 @@ const UpdateModpackModal: React.FC<UpdateModpackModalProps> = ({
       } while (optionalPicksRef.current !== asked);
     } finally {
       replanInFlight.current = false;
-      setReplanning(false);
+      if (roundRef.current === round) {
+        setReplanning(false);
+      }
     }
   }, [instanceId, toast]);
 

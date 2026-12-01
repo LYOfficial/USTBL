@@ -93,6 +93,7 @@ const PublishModpackModal: React.FC<PublishModpackModalProps> = ({
   // guessed default would drop its files and rules, so it stays blocked.
   const [previousFailed, setPreviousFailed] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
+  const publishingRef = useRef(false);
   const [progress, setProgress] = useState<CampusPublishProgress | null>(null);
   // The publishability gate: "unknown" while the check is in flight, a reason
   // string when the instance cannot be published, "" when it passed.
@@ -130,6 +131,10 @@ const PublishModpackModal: React.FC<PublishModpackModalProps> = ({
     setPublishBlockReason("unknown");
     setProjectsReady(false);
     setProjectChoice(NEW_PROJECT);
+    setProjectName(instanceName);
+    setSummary("");
+    setVersionNumber("");
+    setChangelog("");
     userChoice.current = undefined;
 
     CampusModpackService.checkCampusModpackPublishable(instanceId).then(
@@ -170,7 +175,7 @@ const PublishModpackModal: React.FC<PublishModpackModalProps> = ({
       isActive = false;
       setProjectsReady(false);
     };
-  }, [instanceId, modalProps.isOpen, toast]);
+  }, [instanceId, instanceName, modalProps.isOpen, toast]);
 
   // Start the tree from what the line's current release lists (§4 defaults,
   // worked out by the launcher); picking another target starts over.
@@ -236,6 +241,7 @@ const PublishModpackModal: React.FC<PublishModpackModalProps> = ({
   }, [instanceId, modalProps.isOpen]);
 
   const handlePublish = useCallback(async () => {
+    if (publishingRef.current) return;
     if (checkVersionError(versionNumber) !== 0) {
       toast({
         title: t("PublishModpackModal.error.invalidVersion"),
@@ -285,6 +291,7 @@ const PublishModpackModal: React.FC<PublishModpackModalProps> = ({
       return;
     }
 
+    publishingRef.current = true;
     setIsPublishing(true);
     setProgress(null);
     try {
@@ -316,6 +323,7 @@ const PublishModpackModal: React.FC<PublishModpackModalProps> = ({
         });
       }
     } finally {
+      publishingRef.current = false;
       setIsPublishing(false);
       setProgress(null);
     }

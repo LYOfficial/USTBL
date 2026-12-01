@@ -56,15 +56,20 @@ const GlobalEventHandler: React.FC<{ children: React.ReactNode }> = ({
     };
   }, [isStandAlone, toast]);
 
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const startupWarningsFetchedRef = useRef(false);
+
   useEffect(() => {
-    if (isStandAlone) return;
-    let disposed = false;
+    if (isStandAlone || startupWarningsFetchedRef.current) return;
+    startupWarningsFetchedRef.current = true;
+    // Both backend commands drain their state on first read, so they must run
+    // once per app mount and never be cancelled by a toast identity change.
     invoke<string[]>("take_startup_corrupt_files")
       .then((files) => {
-        if (disposed) return;
         for (const file of files) {
           const isAccount = file.includes("ustbl.account.json");
-          toast({
+          toastRef.current({
             title: isAccount ? "账号文件已损坏" : "启动器设置文件已损坏",
             description: isAccount
               ? `需要重新登录。原文件备份为 ${file}`
@@ -74,20 +79,12 @@ const GlobalEventHandler: React.FC<{ children: React.ReactNode }> = ({
         }
       })
       .catch((error) => logger.error(error));
-    return () => {
-      disposed = true;
-    };
-  }, [isStandAlone, toast]);
 
-  useEffect(() => {
-    if (isStandAlone) return;
-    let disposed = false;
     invoke<string[]>("take_startup_write_protected_files")
       .then((files) => {
-        if (disposed) return;
         for (const file of files) {
           const isAccount = file.includes("ustbl.account.json");
-          toast({
+          toastRef.current({
             description: isAccount
               ? "无法读取账号文件（可能被其他程序占用）。本次登录及账号修改不会保存。请关闭占用程序后重启启动器。"
               : "无法读取启动器设置文件（可能被其他程序占用）。本次使用默认设置，运行期间的修改不会保存。请关闭占用程序后重启启动器。",
@@ -96,10 +93,7 @@ const GlobalEventHandler: React.FC<{ children: React.ReactNode }> = ({
         }
       })
       .catch((error) => logger.error(error));
-    return () => {
-      disposed = true;
-    };
-  }, [isStandAlone, toast]);
+  }, [isStandAlone]);
 
   const isMainWindowHidden = async () => {
     let mainWindow;

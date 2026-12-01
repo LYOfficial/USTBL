@@ -64,13 +64,18 @@ export const useLocalModpackUpdate = () => {
       busy.current = true;
       setPickingId(instanceId);
       try {
-        // An archive that cannot be read fails the stage step with its own error.
         const unofficial =
           await ModpackUpdateService.listLocalModpackUnofficialDownloads(
             picked
           );
+        if (unofficial.status !== "success") {
+          toast({
+            title: unofficial.details || unofficial.message,
+            status: "error",
+          });
+          return false;
+        }
         if (
-          unofficial.status === "success" &&
           unofficial.data.fileCount > 0 &&
           !(await confirmUnofficial(unofficial.data))
         ) {
