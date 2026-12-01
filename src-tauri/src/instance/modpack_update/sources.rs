@@ -11,7 +11,8 @@ use super::remote::{ComponentPack, FileSource, RemoteFile, RemoteModpack, UPDATE
 use crate::error::{USTBLError, USTBLResult};
 use crate::file_error::AtPath;
 use crate::instance::helpers::modpack::baseline::{
-  components_of_mmc_pack, hash_file, normalize_relative_path, BaselineLoader,
+  canonical_loader_version, components_of_mmc_pack, hash_file, normalize_relative_path,
+  BaselineLoader,
 };
 use crate::instance::helpers::modpack::curseforge::CurseForgeManifest;
 use crate::instance::helpers::modpack::misc::{
@@ -371,7 +372,7 @@ pub fn campus_remote(
     game_version: version.game_version.clone(),
     loader: BaselineLoader {
       loader_type,
-      version: version.loader_version.clone(),
+      version: canonical_loader_version(loader_type, &version.loader_version),
     },
     components: version
       .manifest

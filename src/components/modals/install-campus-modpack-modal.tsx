@@ -27,6 +27,7 @@ import { useFolderConflict } from "@/hooks/folder-conflict";
 import {
   CampusModpackLine,
   CampusModpackProject,
+  canonicalCampusLoaderVersion,
 } from "@/models/campus-modpack";
 import {
   ModLoaderResourceInfo,
@@ -70,6 +71,10 @@ const InstallCampusModpackModal: React.FC<InstallCampusModpackModalProps> = ({
   const { onClose } = modalProps;
 
   const loaderType = LOADER_BY_SLUG[line.loaderType];
+  const canonicalVersion = useMemo(
+    () => canonicalCampusLoaderVersion(line.loaderType, line.loaderVersion),
+    [line.loaderType, line.loaderVersion]
+  );
 
   const [name, setName] = useState(sanitizeFileName(project.name));
   const [description, setDescription] = useState(project.summary);
@@ -94,14 +99,14 @@ const InstallCampusModpackModal: React.FC<InstallCampusModpackModalProps> = ({
         children:
           loaderType === ModLoaderType.Unknown
             ? "-"
-            : `${line.loaderType} ${line.loaderVersion}`,
+            : `${line.loaderType} ${canonicalVersion}`,
       },
       {
         title: t("InstallCampusModpackModal.label.modpackVersion"),
         children: line.versionNumber,
       },
     ],
-    [line, loaderType, t]
+    [canonicalVersion, line, loaderType, t]
   );
 
   const handleInstall = useCallback(async () => {
@@ -135,13 +140,15 @@ const InstallCampusModpackModal: React.FC<InstallCampusModpackModalProps> = ({
           return;
         }
         const found = loaderResp.data.find(
-          (item) => item.version === line.loaderVersion
+          (item) =>
+            item.version === canonicalVersion ||
+            item.version === line.loaderVersion
         );
         if (!found) {
           toast({
             title: t("InstallCampusModpackModal.error.loaderUnavailable", {
               loader: line.loaderType,
-              version: line.loaderVersion,
+              version: canonicalVersion,
             }),
             status: "error",
           });
@@ -207,6 +214,7 @@ const InstallCampusModpackModal: React.FC<InstallCampusModpackModalProps> = ({
       setIsLoading(false);
     }
   }, [
+    canonicalVersion,
     getInstanceList,
     description,
     gameDirectory,

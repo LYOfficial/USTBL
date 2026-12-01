@@ -43,10 +43,11 @@ pub struct BaselineLoader {
 
 /// The loader version as the loader version lists spell it.
 ///
-/// Instances detected from some version JSONs carry NeoForge versions as
-/// `neoforge-26.1.2.87`, while the lists (and therefore installation) use
-/// `26.1.2.87`. Publishing stores this form, so installs and update checks
-/// compare like with like. Other loaders are returned unchanged.
+/// Instances detected from some version JSONs carry prefixed loader versions
+/// such as `neoforge-26.1.2.87` or `1.20.1-forge-47.4.28`, while the version
+/// lists (and therefore installation) use the bare version (`26.1.2.87`,
+/// `47.4.28`). Publishing and remote reads normalize to this form so installs
+/// and update checks compare like with like.
 pub fn canonical_loader_version(loader_type: ModLoaderType, version: &str) -> String {
   let version = version.trim();
   match loader_type {
@@ -54,6 +55,29 @@ pub fn canonical_loader_version(loader_type: ModLoaderType, version: &str) -> St
       .strip_prefix("neoforge-")
       .unwrap_or(version)
       .to_string(),
+    ModLoaderType::Forge | ModLoaderType::LegacyForge => {
+      let lower = version.to_ascii_lowercase();
+      if let Some(pos) = lower.rfind("-forge-") {
+        let rest = &version[pos + "-forge-".len()..];
+        if !rest.is_empty() {
+          return rest.to_string();
+        }
+      }
+      if lower.starts_with("forge-") && version.len() > "forge-".len() {
+        return version["forge-".len()..].to_string();
+      }
+      if let Some((prefix, rest)) = version.split_once('-') {
+        if prefix.starts_with("1.")
+          && rest
+            .as_bytes()
+            .first()
+            .is_some_and(|byte| byte.is_ascii_digit())
+        {
+          return rest.to_string();
+        }
+      }
+      version.to_string()
+    }
     _ => version.to_string(),
   }
 }
@@ -570,7 +594,7 @@ mod tests {
   }
 
   #[test]
-  fn canonical_loader_version_drops_only_the_neoforge_prefix() {
+  fn canonical_loader_version_normalizes_neoforge_and_forge_prefixes() {
     assert_eq!(
       canonical_loader_version(ModLoaderType::NeoForge, "neoforge-26.1.2.87"),
       "26.1.2.87"
@@ -578,6 +602,30 @@ mod tests {
     assert_eq!(
       canonical_loader_version(ModLoaderType::NeoForge, "21.10.0-beta"),
       "21.10.0-beta"
+    );
+    assert_eq!(
+      canonical_loader_version(ModLoaderType::Forge, "1.20.1-forge-47.4.28"),
+      "47.4.28"
+    );
+    assert_eq!(
+      canonical_loader_version(ModLoaderType::Forge, "1.20.1-Forge-47.4.28"),
+      "47.4.28"
+    );
+    assert_eq!(
+      canonical_loader_version(ModLoaderType::Forge, "forge-47.4.28"),
+      "47.4.28"
+    );
+    assert_eq!(
+      canonical_loader_version(ModLoaderType::Forge, "1.20.1-47.4.28"),
+      "47.4.28"
+    );
+    assert_eq!(
+      canonical_loader_version(ModLoaderType::LegacyForge, "1.7.10-forge-10.13.4.1614"),
+      "10.13.4.1614"
+    );
+    assert_eq!(
+      canonical_loader_version(ModLoaderType::Forge, "47.4.28"),
+      "47.4.28"
     );
     assert_eq!(
       canonical_loader_version(ModLoaderType::Fabric, "neoforge-0.16.0"),
