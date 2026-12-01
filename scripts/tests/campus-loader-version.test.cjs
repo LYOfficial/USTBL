@@ -43,10 +43,30 @@ test("canonicalCampusLoaderVersion strips Forge and NeoForge prefixes", () => {
     canonicalCampusLoaderVersion("legacyforge", "1.7.10-forge-10.13.4.1614"),
     "10.13.4.1614"
   );
+  assert.equal(
+    canonicalCampusLoaderVersion("forge", "1.12.2-forge1.12.2-14.23.5.2847"),
+    "14.23.5.2847"
+  );
+  assert.equal(
+    canonicalCampusLoaderVersion("forge", "1.7.10-Forge10.13.4.1614-1.7.10"),
+    "10.13.4.1614"
+  );
   assert.equal(canonicalCampusLoaderVersion("forge", "47.4.28"), "47.4.28");
   assert.equal(
     canonicalCampusLoaderVersion("neoforge", "neoforge-26.1.2.87"),
     "26.1.2.87"
+  );
+  assert.equal(
+    canonicalCampusLoaderVersion("neoforge", "NeoForge-21.1.73"),
+    "21.1.73"
+  );
+  assert.equal(
+    canonicalCampusLoaderVersion("neoforge", "1.20.1-forge-47.1.106"),
+    "1.20.1-47.1.106"
+  );
+  assert.equal(
+    canonicalCampusLoaderVersion("neoforge", "1.20.1-47.1.106"),
+    "1.20.1-47.1.106"
   );
   assert.equal(
     canonicalCampusLoaderVersion("fabric", "neoforge-0.16.0"),

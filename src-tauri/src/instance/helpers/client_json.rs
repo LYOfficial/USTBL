@@ -390,7 +390,12 @@ pub fn patches_to_info(
     if loader_type == ModLoaderType::Unknown {
       if let Ok(found_loader_type) = ModLoaderType::from_str(&patch.id) {
         loader_type = found_loader_type;
-        loader_version = patch.version.clone();
+        loader_version = patch.version.as_deref().map(|v| {
+          crate::instance::helpers::modpack::baseline::canonical_loader_version(
+            found_loader_type,
+            v,
+          )
+        });
       }
     }
     if patch.id == "optifine" {
@@ -473,6 +478,10 @@ pub async fn libraries_to_info(
       _ => {}
     }
   }
+
+  let loader_version = loader_version.map(|v| {
+    crate::instance::helpers::modpack::baseline::canonical_loader_version(loader_type, &v)
+  });
 
   (game_version, loader_version, loader_type, None)
 }

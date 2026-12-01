@@ -123,8 +123,13 @@ impl ModLoader {
   pub async fn with_branch(&self, app: &AppHandle, mc_version: String) -> USTBLResult<Self> {
     let version_list =
       fetch_mod_loader_version_list(app.clone(), mc_version, self.loader_type).await?;
-    if let Some(version) = version_list.iter().find(|v| v.version == self.version) {
+    let canonical = super::baseline::canonical_loader_version(self.loader_type, &self.version);
+    if let Some(version) = version_list
+      .iter()
+      .find(|v| v.version == canonical || v.version == self.version)
+    {
       return Ok(Self {
+        version: version.version.clone(),
         branch: version.branch.clone(),
         ..self.clone()
       });

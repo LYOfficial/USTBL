@@ -1072,13 +1072,16 @@ where
 /// The loader a manifest declares. A pack that declares none is vanilla; a
 /// loader the format names but the launcher cannot install is an error.
 fn declared_loader(manifest: &dyn ModpackManifest) -> USTBLResult<(ModLoaderType, String)> {
-  manifest.get_mod_loader_type_version().or_else(|error| {
-    if error.0 == InstanceError::ModpackManifestParseError.to_string() {
-      Ok((ModLoaderType::Unknown, String::new()))
-    } else {
-      Err(error)
-    }
-  })
+  manifest
+    .get_mod_loader_type_version()
+    .map(|(loader_type, version)| (loader_type, canonical_loader_version(loader_type, &version)))
+    .or_else(|error| {
+      if error.0 == InstanceError::ModpackManifestParseError.to_string() {
+        Ok((ModLoaderType::Unknown, String::new()))
+      } else {
+        Err(error)
+      }
+    })
 }
 
 /// The game and loader a manifest declares, when they are the followed line's.

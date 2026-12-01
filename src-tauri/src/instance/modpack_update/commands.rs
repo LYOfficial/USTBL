@@ -156,10 +156,9 @@ pub(super) fn compute_loader_change(
   baseline: &BaselineLoader,
   remote: &BaselineLoader,
 ) -> Option<LoaderChange> {
-  (remote != baseline).then(|| LoaderChange {
-    from: baseline.clone(),
-    to: remote.clone(),
-  })
+  let from = baseline.canonical();
+  let to = remote.canonical();
+  (to != from).then_some(LoaderChange { from, to })
 }
 
 #[derive(Debug, Clone, serde::Deserialize, Serialize)]
@@ -1522,7 +1521,8 @@ impl AppEnv {
       loader: BaselineLoader {
         loader_type: target.instance.mod_loader.loader_type,
         version: target.instance.mod_loader.version.clone(),
-      },
+      }
+      .canonical(),
       loader_install_pending: AtomicBool::new(false),
       started: Instant::now(),
       tasks: None,
@@ -1593,6 +1593,7 @@ impl UpdateEnv for AppEnv {
   }
 
   async fn switch_loader(&self, loader: &BaselineLoader) -> USTBLResult<()> {
+    let loader = loader.canonical();
     let instance = current_instance(&self.app, &self.instance_id)?;
     let needs_branch = matches!(
       loader.loader_type,
@@ -4036,7 +4037,8 @@ async fn install_campus_modpack_inner(
     loader: BaselineLoader {
       loader_type: target.instance.mod_loader.loader_type,
       version: target.instance.mod_loader.version.clone(),
-    },
+    }
+    .canonical(),
     loader_install_pending: AtomicBool::new(false),
     started,
     tasks: Some(tasks),
@@ -4148,7 +4150,8 @@ async fn install_beside_client(
       previous_loader: BaselineLoader {
         loader_type: target.instance.mod_loader.loader_type,
         version: target.instance.mod_loader.version.clone(),
-      },
+      }
+      .canonical(),
       components,
       component_fingerprint,
       restore_components,

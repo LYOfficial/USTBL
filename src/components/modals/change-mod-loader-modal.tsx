@@ -110,8 +110,14 @@ export const ChangeModLoaderModal: React.FC<ChangeModLoaderModalProps> = ({
 
   const isSameAsCurrent =
     selectedModLoader.loaderType === currentModLoader.loaderType &&
-    parseModLoaderVersion(selectedModLoader.version) ===
-      parseModLoaderVersion(currentModLoader.version);
+    parseModLoaderVersion(
+      selectedModLoader.version,
+      selectedModLoader.loaderType
+    ) ===
+      parseModLoaderVersion(
+        currentModLoader.version,
+        currentModLoader.loaderType
+      );
 
   return (
     <Modal

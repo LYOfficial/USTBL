@@ -11,7 +11,7 @@ use crate::instance::models::misc::{
   Instance, InstanceError, ModLoaderType, ModpackFileList, SuggestedEntry,
 };
 use crate::resource::helpers::modrinth::fetch_remote_resource_by_local_modrinth;
-use regex::{Regex, RegexSet};
+use regex::RegexSet;
 use serde::{Deserialize, Serialize};
 use sha1::Digest;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -337,35 +337,8 @@ fn suggested_entry(path: &str) -> Option<(String, &'static str)> {
   })
 }
 
-static FORGE_VERSION_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-  // Forge: "1.16.5-forge-36.2.39" (Including NeoForge 1.20.1)
-  Regex::new(r"([\d.]+)-forge-([\d.]+)").expect("Invalid regex")
-});
-
-static NEOFORGE_VERSION_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-  // NeoForge: "neoforge-21.4.121" (Not processed for "21.10.0-beta" or "0.25w14craftmine.3-beta")
-  Regex::new(r"(neoforge-)?([a-zA-Z0-9.-]+)(-beta)?").expect("Invalid regex")
-});
-
-fn normalize_mod_loader_version(raw: &str) -> String {
-  let trimmed = raw.trim();
-  if trimmed.is_empty() {
-    return raw.to_string();
-  }
-
-  if let Some(caps) = FORGE_VERSION_REGEX.captures(trimmed) {
-    if let Some(matched) = caps.get(2) {
-      return matched.as_str().to_string();
-    }
-  }
-
-  if let Some(caps) = NEOFORGE_VERSION_REGEX.captures(trimmed) {
-    if let Some(matched) = caps.get(2) {
-      return matched.as_str().to_string();
-    }
-  }
-
-  raw.to_string()
+fn normalize_mod_loader_version(loader_type: ModLoaderType, raw: &str) -> String {
+  super::baseline::canonical_loader_version(loader_type, raw)
 }
 
 // ============================================================================
@@ -384,7 +357,10 @@ pub fn generate_modrinth_manifest(
 
   // Add mod loader if present
   if instance.mod_loader.loader_type != ModLoaderType::Unknown {
-    let version = normalize_mod_loader_version(&instance.mod_loader.version);
+    let version = normalize_mod_loader_version(
+      instance.mod_loader.loader_type,
+      &instance.mod_loader.version,
+    );
     let loader_key = match instance.mod_loader.loader_type {
       ModLoaderType::Forge | ModLoaderType::LegacyForge => "forge",
       ModLoaderType::Fabric => "fabric-loader",
@@ -431,7 +407,10 @@ pub fn generate_multimc_manifest(
 
   // Add mod loader component if present
   if instance.mod_loader.loader_type != ModLoaderType::Unknown {
-    let version = normalize_mod_loader_version(&instance.mod_loader.version);
+    let version = normalize_mod_loader_version(
+      instance.mod_loader.loader_type,
+      &instance.mod_loader.version,
+    );
     let uid = match instance.mod_loader.loader_type {
       ModLoaderType::Forge | ModLoaderType::LegacyForge => "net.minecraftforge",
       ModLoaderType::NeoForge => "net.neoforged",
