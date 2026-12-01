@@ -53,13 +53,32 @@ export function clearFriendMessages(
     return;
   }
   const prefix = `${CACHE_PREFIX}.`;
+  const keysToRemove: string[] = [];
   for (let index = 0; index < window.localStorage.length; index += 1) {
     const key = window.localStorage.key(index);
     if (!key?.startsWith(prefix)) continue;
-    const [, first, second] = key.slice(prefix.length).split(".");
+    const [first, second] = key.slice(prefix.length).split(".");
     if (Number(first) === friendId || Number(second) === friendId) {
-      window.localStorage.removeItem(key);
+      keysToRemove.push(key);
     }
+  }
+  for (const key of keysToRemove) {
+    window.localStorage.removeItem(key);
+  }
+}
+
+export function clearAllFriendMessages() {
+  if (!canUseStorage()) return;
+  const prefix = `${CACHE_PREFIX}.`;
+  const keysToRemove: string[] = [];
+  for (let index = 0; index < window.localStorage.length; index += 1) {
+    const key = window.localStorage.key(index);
+    if (key?.startsWith(prefix)) {
+      keysToRemove.push(key);
+    }
+  }
+  for (const key of keysToRemove) {
+    window.localStorage.removeItem(key);
   }
 }
 
