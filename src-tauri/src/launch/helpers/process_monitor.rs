@@ -50,13 +50,25 @@ impl<T: Read + Send + 'static> OutputPipe<T> {
   fn listen_from_output(self) -> thread::JoinHandle<()> {
     thread::spawn(move || {
       let reader = BufReader::new(self.out);
+      let mut log_write_failed = false;
       for line in reader.lines().map_while(Result::ok) {
         if self.display_log_window {
           let _ = self
             .app
             .emit_to(&self.label, GAME_PROCESS_OUTPUT_EVENT, &line);
         }
-        writeln!(self.log_file.lock().unwrap(), "{line}").unwrap();
+        if !log_write_failed {
+          let write_result = self
+            .log_file
+            .lock()
+            .map_err(|_| std::io::Error::other("log file lock poisoned"))
+            .and_then(|mut file| writeln!(file, "{line}"));
+          if let Err(error) = write_result {
+            log_write_failed = true;
+            // Keep draining the child's stdout/stderr so a full pipe never stalls the game.
+            log::warn!("Failed to write game log line: {error}");
+          }
+        }
         // the first time when log contains 'render thread', 'lwjgl version', or 'lwjgl openal', send signal to launch command, close frontend modal.
         if !self.game_ready_flag.load(Ordering::SeqCst)
           && READY_FLAG.iter().any(|p| line.to_lowercase().contains(p))
@@ -341,19 +353,21 @@ pub async fn monitor_process(
     // handle launcher main window visiablity
     match launcher_visibility {
       LauncherVisiablity::RunningHidden => {
-        let main_window = app.get_webview_window("main").expect("no main window");
-        let _ = main_window.show();
-        let _ = main_window.set_focus();
+        if let Some(main_window) = app.get_webview_window("main") {
+          let _ = main_window.show();
+          let _ = main_window.set_focus();
+        }
       }
       LauncherVisiablity::StartHidden => {
         // If the main window is still hidden (not shown again due to the single instance plugin when the user runs the launcher again), exit the launcher process
-        let main_window = app.get_webview_window("main").expect("no main window");
-        if let Ok(is_visible) = main_window.is_visible() {
-          if !is_visible {
+        if let Some(main_window) = app.get_webview_window("main") {
+          if let Ok(is_visible) = main_window.is_visible() {
+            if !is_visible {
+              app.exit(0);
+            }
+          } else {
             app.exit(0);
           }
-        } else {
-          app.exit(0);
         }
       }
       _ => {}
@@ -365,25 +379,29 @@ pub async fn monitor_process(
       }
 
       let launching_queue_state = app.state::<Mutex<Vec<LaunchingState>>>();
-      let mut launching_queue = launching_queue_state.lock().unwrap();
-      launching_queue.retain(|state| state.id != id);
+      if let Ok(mut launching_queue) = launching_queue_state.lock() {
+        launching_queue.retain(|state| state.id != id);
+      };
     } else {
       let launching_option = {
         let launching_queue_state = app.state::<Mutex<Vec<LaunchingState>>>();
-        let launching_queue = launching_queue_state.lock().unwrap();
-        launching_queue.iter().find(|s| s.id == id).cloned()
+        launching_queue_state
+          .lock()
+          .ok()
+          .and_then(|queue| queue.iter().find(|s| s.id == id).cloned())
       };
 
       if let Some(launching) = launching_option {
         if launching.current_step == 0 {
           // it was marked as manually cancelled, then remove from launching_queue and not show game error window
           let launching_queue_state = app.state::<Mutex<Vec<LaunchingState>>>();
-          let mut launching_queue = launching_queue_state.lock().unwrap();
-          launching_queue.retain(|state| state.id != id);
-        } else {
-          let _ = create_webview_window(&app, &format!("game_error_{id}"), "game_error", None)
-            .await
-            .unwrap();
+          if let Ok(mut launching_queue) = launching_queue_state.lock() {
+            launching_queue.retain(|state| state.id != id);
+          };
+        } else if let Err(error) =
+          create_webview_window(&app, &format!("game_error_{id}"), "game_error", None).await
+        {
+          log::error!("Failed to open game error window for session {id}: {error:?}");
         }
       }
     }
