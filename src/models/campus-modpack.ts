@@ -13,11 +13,21 @@ export interface CampusModpackLine {
   changelog?: string | null;
 }
 
+const stripTrailingMc = (rest: string, mcPrefix: string): string => {
+  if (mcPrefix && rest.endsWith(`-${mcPrefix}`)) {
+    const trimmed = rest.slice(0, -(mcPrefix.length + 1));
+    if (trimmed) return trimmed;
+  }
+  return rest;
+};
+
 /**
- * Normalizes loader versions stored by older publishers (e.g.
- * `1.20.1-forge-47.4.28` or `neoforge-26.1.2.87`) to the bare version used by
- * loader version lists (`47.4.28`, `26.1.2.87`). Mirrors
- * `canonical_loader_version` on the Rust side.
+ * Normalizes loader versions stored by older publishers or version JSONs (e.g.
+ * `1.20.1-forge-47.4.28`, `1.12.2-forge1.12.2-14.23.5.2847`,
+ * `1.7.10-Forge10.13.4.1614-1.7.10`, `neoforge-26.1.2.87`, or 1.20.1 NeoForge
+ * `1.20.1-forge-47.1.106`) to the bare version used by loader version lists
+ * (`47.4.28`, `14.23.5.2847`, `10.13.4.1614`, `26.1.2.87`, `1.20.1-47.1.106`).
+ * Mirrors `canonical_loader_version` on the Rust side.
  */
 export const canonicalCampusLoaderVersion = (
   loaderType: string,
@@ -26,16 +36,46 @@ export const canonicalCampusLoaderVersion = (
   const trimmed = version.trim();
   const kind = loaderType.trim().toLowerCase();
   if (kind === "neoforge") {
-    return trimmed.startsWith("neoforge-")
-      ? trimmed.slice("neoforge-".length)
-      : trimmed;
+    const stripped =
+      trimmed.length > "neoforge-".length &&
+      trimmed.slice(0, "neoforge-".length).toLowerCase() === "neoforge-"
+        ? trimmed.slice("neoforge-".length)
+        : trimmed;
+    const lower = stripped.toLowerCase();
+    const marker = "-forge-";
+    const markerIdx = lower.lastIndexOf(marker);
+    if (markerIdx !== -1 && markerIdx + marker.length < stripped.length) {
+      const prefix = stripped.slice(0, markerIdx);
+      const rest = stripped.slice(markerIdx + marker.length);
+      if (prefix.startsWith("1.") && /^\d/.test(rest)) {
+        return `${prefix}-${rest}`;
+      }
+    }
+    return stripped;
   }
   if (kind === "forge" || kind === "legacyforge") {
     const lower = trimmed.toLowerCase();
     const marker = "-forge-";
     const markerIdx = lower.lastIndexOf(marker);
     if (markerIdx !== -1 && markerIdx + marker.length < trimmed.length) {
-      return trimmed.slice(markerIdx + marker.length);
+      const prefix = trimmed.slice(0, markerIdx);
+      const rest = trimmed.slice(markerIdx + marker.length);
+      return stripTrailingMc(rest, prefix);
+    }
+    const bareMarker = "-forge";
+    const bareIdx = lower.lastIndexOf(bareMarker);
+    if (bareIdx !== -1 && bareIdx + bareMarker.length < trimmed.length) {
+      const prefix = trimmed.slice(0, bareIdx);
+      let rest = trimmed.slice(bareIdx + bareMarker.length);
+      if (prefix.startsWith("1.") && rest) {
+        if (rest.startsWith(`${prefix}-`)) {
+          rest = rest.slice(prefix.length + 1);
+        }
+        rest = stripTrailingMc(rest, prefix);
+        if (/^\d/.test(rest)) {
+          return rest;
+        }
+      }
     }
     if (lower.startsWith("forge-") && trimmed.length > "forge-".length) {
       return trimmed.slice("forge-".length);
@@ -45,7 +85,7 @@ export const canonicalCampusLoaderVersion = (
       const prefix = trimmed.slice(0, dash);
       const rest = trimmed.slice(dash + 1);
       if (prefix.startsWith("1.") && /^\d/.test(rest)) {
-        return rest;
+        return stripTrailingMc(rest, prefix);
       }
     }
   }

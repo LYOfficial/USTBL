@@ -41,26 +41,88 @@ pub struct BaselineLoader {
   pub version: String,
 }
 
+impl BaselineLoader {
+  pub fn canonical(&self) -> Self {
+    Self {
+      loader_type: self.loader_type,
+      version: canonical_loader_version(self.loader_type, &self.version),
+    }
+  }
+}
+
+fn strip_trailing_mc<'a>(rest: &'a str, mc_prefix: &str) -> &'a str {
+  if !mc_prefix.is_empty() {
+    if let Some(without_mc) = rest.strip_suffix(mc_prefix) {
+      if let Some(trimmed) = without_mc.strip_suffix('-') {
+        if !trimmed.is_empty() {
+          return trimmed;
+        }
+      }
+    }
+  }
+  rest
+}
+
 /// The loader version as the loader version lists spell it.
 ///
 /// Instances detected from some version JSONs carry prefixed loader versions
-/// such as `neoforge-26.1.2.87` or `1.20.1-forge-47.4.28`, while the version
-/// lists (and therefore installation) use the bare version (`26.1.2.87`,
-/// `47.4.28`). Publishing and remote reads normalize to this form so installs
-/// and update checks compare like with like.
+/// such as `neoforge-26.1.2.87`, `1.20.1-forge-47.4.28`,
+/// `1.12.2-forge1.12.2-14.23.5.2847`, or `1.7.10-Forge10.13.4.1614-1.7.10`,
+/// while the version lists (and therefore installation) use the bare version
+/// (`26.1.2.87`, `47.4.28`, `14.23.5.2847`, `10.13.4.1614`, or
+/// `1.20.1-47.1.106` for 1.20.1 NeoForge). All entry points normalize to this
+/// form so installs, exports, and update checks compare like with like.
 pub fn canonical_loader_version(loader_type: ModLoaderType, version: &str) -> String {
   let version = version.trim();
   match loader_type {
-    ModLoaderType::NeoForge => version
-      .strip_prefix("neoforge-")
-      .unwrap_or(version)
-      .to_string(),
+    ModLoaderType::NeoForge => {
+      let stripped = if version.len() > "neoforge-".len()
+        && version[.."neoforge-".len()].eq_ignore_ascii_case("neoforge-")
+      {
+        &version["neoforge-".len()..]
+      } else {
+        version
+      };
+      let lower = stripped.to_ascii_lowercase();
+      if let Some(pos) = lower.rfind("-forge-") {
+        let prefix = &stripped[..pos];
+        let rest = &stripped[pos + "-forge-".len()..];
+        if prefix.starts_with("1.")
+          && rest
+            .as_bytes()
+            .first()
+            .is_some_and(|byte| byte.is_ascii_digit())
+        {
+          return format!("{prefix}-{rest}");
+        }
+      }
+      stripped.to_string()
+    }
     ModLoaderType::Forge | ModLoaderType::LegacyForge => {
       let lower = version.to_ascii_lowercase();
       if let Some(pos) = lower.rfind("-forge-") {
+        let prefix = &version[..pos];
         let rest = &version[pos + "-forge-".len()..];
         if !rest.is_empty() {
-          return rest.to_string();
+          return strip_trailing_mc(rest, prefix).to_string();
+        }
+      }
+      if let Some(pos) = lower.rfind("-forge") {
+        let prefix = &version[..pos];
+        let rest = &version[pos + "-forge".len()..];
+        if prefix.starts_with("1.") && !rest.is_empty() {
+          let rest = rest
+            .strip_prefix(prefix)
+            .and_then(|s| s.strip_prefix('-'))
+            .unwrap_or(rest);
+          let rest = strip_trailing_mc(rest, prefix);
+          if rest
+            .as_bytes()
+            .first()
+            .is_some_and(|byte| byte.is_ascii_digit())
+          {
+            return rest.to_string();
+          }
         }
       }
       if lower.starts_with("forge-") && version.len() > "forge-".len() {
@@ -73,7 +135,7 @@ pub fn canonical_loader_version(loader_type: ModLoaderType, version: &str) -> St
             .first()
             .is_some_and(|byte| byte.is_ascii_digit())
         {
-          return rest.to_string();
+          return strip_trailing_mc(rest, prefix).to_string();
         }
       }
       version.to_string()
@@ -334,6 +396,7 @@ impl ModpackBaseline {
   /// Build a baseline. When a path is listed more than once the last entry wins,
   /// and the result is sorted by path.
   pub fn build(origin: &InstanceOrigin, loader: BaselineLoader, files: Vec<BaselineFile>) -> Self {
+    let loader = loader.canonical();
     let mut by_path = BTreeMap::new();
     for mut file in files {
       file.path = normalize_relative_path(&file.path);
@@ -600,8 +663,24 @@ mod tests {
       "26.1.2.87"
     );
     assert_eq!(
+      canonical_loader_version(ModLoaderType::NeoForge, "NeoForge-21.1.73"),
+      "21.1.73"
+    );
+    assert_eq!(
       canonical_loader_version(ModLoaderType::NeoForge, "21.10.0-beta"),
       "21.10.0-beta"
+    );
+    assert_eq!(
+      canonical_loader_version(ModLoaderType::NeoForge, "1.20.1-forge-47.1.106"),
+      "1.20.1-47.1.106"
+    );
+    assert_eq!(
+      canonical_loader_version(ModLoaderType::NeoForge, "neoforge-1.20.1-47.1.106"),
+      "1.20.1-47.1.106"
+    );
+    assert_eq!(
+      canonical_loader_version(ModLoaderType::NeoForge, "1.20.1-47.1.106"),
+      "1.20.1-47.1.106"
     );
     assert_eq!(
       canonical_loader_version(ModLoaderType::Forge, "1.20.1-forge-47.4.28"),
@@ -620,6 +699,14 @@ mod tests {
       "47.4.28"
     );
     assert_eq!(
+      canonical_loader_version(ModLoaderType::Forge, "1.12.2-forge1.12.2-14.23.5.2847"),
+      "14.23.5.2847"
+    );
+    assert_eq!(
+      canonical_loader_version(ModLoaderType::Forge, "1.7.10-Forge10.13.4.1614-1.7.10"),
+      "10.13.4.1614"
+    );
+    assert_eq!(
       canonical_loader_version(ModLoaderType::LegacyForge, "1.7.10-forge-10.13.4.1614"),
       "10.13.4.1614"
     );
@@ -631,6 +718,15 @@ mod tests {
       canonical_loader_version(ModLoaderType::Fabric, "neoforge-0.16.0"),
       "neoforge-0.16.0"
     );
+    let baseline = ModpackBaseline::build(
+      &origin(),
+      BaselineLoader {
+        loader_type: ModLoaderType::Forge,
+        version: "1.20.1-forge-47.4.28".into(),
+      },
+      Vec::new(),
+    );
+    assert_eq!(baseline.loader.version, "47.4.28");
   }
 
   #[test]

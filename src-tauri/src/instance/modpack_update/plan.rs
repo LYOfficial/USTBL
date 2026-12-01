@@ -158,7 +158,7 @@ pub fn components_changed(baseline: &ModpackBaseline, remote: &RemoteModpack) ->
     return false;
   };
   baseline.component_fingerprint.as_deref() != Some(pack.fingerprint().as_str())
-    || remote.loader != baseline.loader
+    || remote.loader.canonical() != baseline.loader.canonical()
 }
 
 /// What to do with the component profile when updating to `remote`.

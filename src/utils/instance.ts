@@ -1,6 +1,7 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { t } from "i18next";
 import { ModLoaderType } from "@/enums/instance";
+import { canonicalCampusLoaderVersion } from "@/models/campus-modpack";
 import { GameDirectory } from "@/models/config";
 import { InstanceSummary } from "@/models/instance/misc";
 import { isDirNameInvalid } from "@/utils/string";
@@ -11,7 +12,7 @@ export const generateInstanceDesc = (instance: InstanceSummary) => {
   }
   return [
     instance.version,
-    `${instance.modLoader.loaderType} ${parseModLoaderVersion(instance.modLoader.version || "")}`,
+    `${instance.modLoader.loaderType} ${parseModLoaderVersion(instance.modLoader.version || "", instance.modLoader.loaderType)}`,
   ]
     .filter(Boolean)
     .join(", ");
@@ -75,28 +76,22 @@ export const ownsInstanceFiles = (instance: InstanceSummary): boolean =>
   instance.modLoader.loaderType !== ModLoaderType.Unknown ||
   instance.optifine != null;
 
-export const parseModLoaderVersion = (version: string): string => {
-  const patterns = [
-    {
-      // Forge: "1.16.5-forge-36.2.39" (Including NeoForge 1.20.1)
-      regex: /([\d.]+)-forge-([\d.]+)/,
-      getVersion: (match: RegExpMatchArray) => match[2],
-    },
-    {
-      // NeoForge: "neoforge-21.4.121" (Not processed for "21.10.0-beta" or "0.25w14craftmine.3-beta")
-      regex: /(neoforge-)?([a-zA-Z0-9.-]+)(-beta)?/,
-      getVersion: (match: RegExpMatchArray) => match[2],
-    },
-  ];
-
-  for (const { regex, getVersion } of patterns) {
-    const match = version.match(regex);
-    if (match) {
-      return getVersion(match);
-    }
+export const parseModLoaderVersion = (
+  version: string,
+  loaderType?: string
+): string => {
+  if (loaderType) {
+    return canonicalCampusLoaderVersion(loaderType, version);
   }
-
-  return version;
+  const trimmed = version.trim();
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith("neoforge-")) {
+    return canonicalCampusLoaderVersion("neoforge", trimmed);
+  }
+  if (lower.includes("-forge") || lower.startsWith("forge-")) {
+    return canonicalCampusLoaderVersion("forge", trimmed);
+  }
+  return trimmed;
 };
 
 export const isInstanceNameInvalid = (value: string): number => {

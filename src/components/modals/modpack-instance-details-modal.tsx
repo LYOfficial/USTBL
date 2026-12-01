@@ -18,7 +18,10 @@ import { useLauncherConfig } from "@/contexts/config";
 import { useGlobalData } from "@/contexts/global-data";
 import { useSharedModals } from "@/contexts/shared-modal";
 import { useToast } from "@/contexts/toast";
-import { CampusModpackProject } from "@/models/campus-modpack";
+import {
+  CampusModpackProject,
+  canonicalCampusLoaderVersion,
+} from "@/models/campus-modpack";
 import { CampusModpackService } from "@/services/campus-modpack";
 import { ModpackUpdateService } from "@/services/modpack-update";
 import { campusProjectRefs, loaderSlug } from "@/utils/modpack-ledger";
@@ -197,7 +200,10 @@ const ModpackInstanceDetailsModal: React.FC<
               <Text fontSize="xs-sm">
                 {t("ModpackInstanceDetailsModal.instance.loader")}:{" "}
                 {instance.modLoader.loaderType}{" "}
-                {instance.modLoader.version ?? ""}
+                {canonicalCampusLoaderVersion(
+                  instance.modLoader.loaderType,
+                  instance.modLoader.version ?? ""
+                )}
               </Text>
               {instance.modpackVersion && (
                 <Text fontSize="xs-sm">
