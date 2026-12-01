@@ -1273,8 +1273,9 @@ pub async fn apply(env: &dyn UpdateEnv, request: UpdateRequest) -> USTBLResult<(
     Ok(()) => Ok(()),
     Err(error) => {
       // `run` rolls back after the journal exists. Before that the verified
-      // staging files remain available for a retry.
-      if read_journal(&root).ok().flatten().is_none() {
+      // staging files remain available for a retry. Keep the backup if the
+      // journal cannot be read so an unreadable journal never wipes recovery data.
+      if matches!(read_journal(&root), Ok(None)) {
         let _ = fs::remove_dir_all(backup_dir(&root));
       }
       Err(error)

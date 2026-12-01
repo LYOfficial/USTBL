@@ -261,12 +261,16 @@ pub async fn delete_instance(
       .clone()
   };
 
-  tauri::async_runtime::spawn_blocking(move || -> USTBLResult<()> {
-    remove_instance_blocking(&app, &instance_id, &version_path, |progress| {
-      let _ = on_progress.send(progress);
+  LOADER_LIFECYCLE
+    .run(async move {
+      tauri::async_runtime::spawn_blocking(move || -> USTBLResult<()> {
+        remove_instance_blocking(&app, &instance_id, &version_path, |progress| {
+          let _ = on_progress.send(progress);
+        })
+      })
+      .await?
     })
-  })
-  .await?
+    .await
 }
 
 /// Delete an instance's files, forget it and move the selection off it.

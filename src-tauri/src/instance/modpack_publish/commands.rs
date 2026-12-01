@@ -930,6 +930,9 @@ async fn prepare(
       generation: u32::try_from(upload.get("generation")?.as_u64()?).ok()?,
     })
   });
+  if let (Some(pack), Some(upload)) = (&pack, &upload) {
+    super::job::validate_upload_parts(pack.size, upload.part_size, upload.part_count)?;
+  }
   // §14.1: the server's call, fresh for this run; not part of the persisted
   // record (§9.1), so a resumed job falls back to the suggested default.
   let concurrency = body["upload"]["concurrency"]
