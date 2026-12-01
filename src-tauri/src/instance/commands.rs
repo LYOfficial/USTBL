@@ -369,6 +369,58 @@ pub fn check_instance_folder(
   Ok(check_folder(&existing, &folder))
 }
 
+const MAX_RESOURCE_ZIP_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+const MAX_RESOURCE_ZIP_ENTRIES: usize = 50_000;
+
+fn extract_zip_bounded(
+  archive: &mut ZipArchive<fs::File>,
+  dest_path: &Path,
+  max_bytes: u64,
+  max_entries: usize,
+) -> std::io::Result<()> {
+  if archive.len() > max_entries {
+    return Err(std::io::Error::new(
+      std::io::ErrorKind::InvalidData,
+      "archive exceeds entry count limit",
+    ));
+  }
+  let mut total_written: u64 = 0;
+  for index in 0..archive.len() {
+    let entry = archive
+      .by_index(index)
+      .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+    if entry.unix_mode().is_some_and(|m| m & 0o170000 == 0o120000) {
+      return Err(std::io::Error::new(
+        std::io::ErrorKind::InvalidData,
+        "archive contains symbolic link",
+      ));
+    }
+    let relative = entry.enclosed_name().ok_or_else(|| {
+      std::io::Error::new(std::io::ErrorKind::InvalidData, "unsafe archive entry path")
+    })?;
+    let output = dest_path.join(relative);
+    if entry.is_dir() {
+      fs::create_dir_all(&output)?;
+      continue;
+    }
+    if let Some(parent) = output.parent() {
+      fs::create_dir_all(parent)?;
+    }
+    let remaining = max_bytes.saturating_sub(total_written);
+    let mut limited = std::io::Read::take(entry, remaining.saturating_add(1));
+    let mut out_file = fs::File::create(&output)?;
+    let written = std::io::copy(&mut limited, &mut out_file)?;
+    total_written = total_written.saturating_add(written);
+    if total_written > max_bytes {
+      return Err(std::io::Error::new(
+        std::io::ErrorKind::InvalidData,
+        "archive exceeds extracted size limit",
+      ));
+    }
+  }
+  Ok(())
+}
+
 #[tauri::command]
 pub fn copy_resource_to_instances(
   app: AppHandle,
@@ -408,9 +460,13 @@ pub fn copy_resource_to_instances(
 
         fs::create_dir_all(&dest_path).map_err(|_| InstanceError::FolderCreationFailed)?;
 
-        archive
-          .extract(&dest_path)
-          .map_err(|_| InstanceError::ZipFileProcessFailed)?;
+        extract_zip_bounded(
+          &mut archive,
+          &dest_path,
+          MAX_RESOURCE_ZIP_BYTES,
+          MAX_RESOURCE_ZIP_ENTRIES,
+        )
+        .map_err(|_| InstanceError::ZipFileProcessFailed)?;
       } else {
         let dest_path = generate_unique_filename(&tgt_path, file_name);
         fs::copy(&src_file_path, &dest_path).map_err(|_| InstanceError::FileCopyFailed)?;
@@ -2117,6 +2173,33 @@ mod origin_tests {
         "expected optifine filename to be rejected: {bad_optifine}"
       );
     }
+  }
+
+  #[test]
+  fn bounded_zip_extraction_rejects_oversized_archives() {
+    use std::io::Write;
+    use zip::write::SimpleFileOptions;
+    let dir = crate::storage::test_support::TempDir::new("zip-bounded");
+    let zip_path = dir.0.join("pack.zip");
+    {
+      let file = fs::File::create(&zip_path).unwrap();
+      let mut writer = zip::ZipWriter::new(file);
+      writer
+        .start_file("payload.txt", SimpleFileOptions::default())
+        .unwrap();
+      writer.write_all(&vec![b'a'; 1024]).unwrap();
+      writer.finish().unwrap();
+    }
+    let out_small = dir.0.join("out-small");
+    fs::create_dir_all(&out_small).unwrap();
+    let mut archive = ZipArchive::new(fs::File::open(&zip_path).unwrap()).unwrap();
+    assert!(extract_zip_bounded(&mut archive, &out_small, 512, 10).is_err());
+
+    let out_ok = dir.0.join("out-ok");
+    fs::create_dir_all(&out_ok).unwrap();
+    let mut archive = ZipArchive::new(fs::File::open(&zip_path).unwrap()).unwrap();
+    assert!(extract_zip_bounded(&mut archive, &out_ok, 2048, 10).is_ok());
+    assert_eq!(fs::read(out_ok.join("payload.txt")).unwrap().len(), 1024);
   }
 
   #[test]

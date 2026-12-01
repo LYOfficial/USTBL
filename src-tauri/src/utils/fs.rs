@@ -130,11 +130,18 @@ pub fn copy_whole_dir(src: &Path, dst: &Path) -> std::io::Result<()> {
   for entry in fs::read_dir(src)? {
     let entry = entry?;
     let entry_path = entry.path();
+    let metadata = fs::symlink_metadata(&entry_path)?;
+    if metadata.file_type().is_symlink() {
+      // Never follow symlinks or Windows junctions during recursive copy to
+      // prevent cycle stack overflows and leaking files outside `src`.
+      log::warn!("Skipping symlink during directory copy: {:?}", entry_path);
+      continue;
+    }
     let dest_path = dst.join(entry.file_name());
 
-    if entry_path.is_dir() {
+    if metadata.is_dir() {
       copy_whole_dir(&entry_path, &dest_path)?;
-    } else {
+    } else if metadata.is_file() {
       fs::copy(&entry_path, &dest_path)?;
     }
   }
@@ -744,5 +751,11 @@ mod path_bounds_tests {
 
     assert!(!direct_child_within(&root.0, &file));
     assert!(!path_within(&root.0, &file));
+
+    let dst = TempDir::new("copy-skip-link-dst");
+    fs::write(root.0.join("normal.txt"), b"ok").unwrap();
+    copy_whole_dir(&root.0, &dst.0).unwrap();
+    assert!(dst.0.join("normal.txt").exists());
+    assert!(!dst.0.join("linked").exists());
   }
 }

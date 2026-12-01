@@ -413,10 +413,14 @@ fn delete_downloaded_file(root: &Path, dest: &Path) -> std::io::Result<()> {
   }
 }
 
-fn clear_cache_records(cache_path: &Path) -> std::io::Result<()> {
+pub(crate) fn clear_cache_records_older_than(
+  cache_path: &Path,
+  retention: Option<std::time::Duration>,
+) -> std::io::Result<()> {
   if has_reparse_point(cache_path) {
     return Ok(());
   }
+  let now = std::time::SystemTime::now();
   for entry in fs::read_dir(cache_path)? {
     let path = entry?.path();
     let Some(name) = path.file_name().map(|name| name.to_string_lossy()) else {
@@ -424,6 +428,16 @@ fn clear_cache_records(cache_path: &Path) -> std::io::Result<()> {
     };
     if !name.starts_with("task-") || !name.ends_with(".json") || has_reparse_point(&path) {
       continue;
+    }
+    if let Some(retention) = retention {
+      let is_stale = fs::symlink_metadata(&path)
+        .ok()
+        .and_then(|metadata| metadata.modified().ok())
+        .and_then(|modified| now.duration_since(modified).ok())
+        .is_some_and(|age| age > retention);
+      if !is_stale {
+        continue;
+      }
     }
     if let Ok(desc) = PDesc::<PTaskParam>::load(&path) {
       if let PTaskParam::Download(param) = desc.payload {
@@ -433,6 +447,10 @@ fn clear_cache_records(cache_path: &Path) -> std::io::Result<()> {
     fs::remove_file(path)?;
   }
   Ok(())
+}
+
+fn clear_cache_records(cache_path: &Path) -> std::io::Result<()> {
+  clear_cache_records_older_than(cache_path, None)
 }
 
 #[tauri::command]
@@ -664,6 +682,29 @@ mod download_cache_tests {
     assert!(!dest.exists());
     assert!(!record.exists());
     assert!(other.exists());
+  }
+
+  #[test]
+  fn retention_cleanup_keeps_fresh_records_and_untracked_files() {
+    let dir = TempDir::new("cache-retention");
+    let tracked = dir.0.join("tracked.jar");
+    let record = dir.0.join("task-3.json");
+    let personal = dir.0.join("personal.pdf");
+    fs::write(&tracked, b"jar").unwrap();
+    fs::write(&personal, b"keep").unwrap();
+    write_record(&record, tracked.clone());
+
+    clear_cache_records_older_than(&dir.0, Some(std::time::Duration::from_secs(3600))).unwrap();
+    assert!(tracked.exists());
+    assert!(record.exists());
+    assert!(personal.exists());
+
+    // Zero retention removes only tracked downloads and their records, never personal files.
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    clear_cache_records_older_than(&dir.0, Some(std::time::Duration::ZERO)).unwrap();
+    assert!(!tracked.exists());
+    assert!(!record.exists());
+    assert!(personal.exists());
   }
 
   #[test]
