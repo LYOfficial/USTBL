@@ -287,6 +287,8 @@ pub struct VustbAccount {
   pub avatar_url: String,
   pub user_group: String,
   #[serde(default)]
+  pub modpack_publish_enabled: bool,
+  #[serde(default)]
   pub pixel_points: i64,
   #[serde(default)]
   pub shell_points: i64,

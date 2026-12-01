@@ -56,23 +56,27 @@ const HASH_CONCURRENCY: usize = 4;
 /// there is no fresh `POST /versions` response to read it from (§14.1).
 pub(super) const DEFAULT_PART_CONCURRENCY: usize = 3;
 
-/// The UI hides publishing from other accounts, but the role is checked here too;
-/// the platform authenticates the bearer token again.
+fn can_publish_modpacks(user_group: &str, modpack_publish_enabled: bool) -> bool {
+  modpack_publish_enabled
+    || matches!(
+      user_group,
+      "super_admin" | "admin" | "platform_manager" | "server_manager"
+    )
+}
+
+/// The UI hides publishing from other accounts, but the permission is checked
+/// here too; the platform authenticates the bearer token again.
 fn ensure_manager(app: &AppHandle) -> USTBLResult<()> {
   let binding = app.state::<Mutex<AccountInfo>>();
   let account_state = binding.lock()?;
-  let user_group = account_state
+  let account = account_state
     .vustb_account
     .as_ref()
-    .map(|account| account.user_group.as_str())
     .ok_or_else(|| USTBLError("请先登录像素北科账号".to_string()))?;
-  if matches!(
-    user_group,
-    "super_admin" | "admin" | "platform_manager" | "server_manager"
-  ) {
+  if can_publish_modpacks(&account.user_group, account.modpack_publish_enabled) {
     Ok(())
   } else {
-    Err(USTBLError("当前像素北科账号没有整合包管理权限".to_string()))
+    Err(USTBLError("当前像素北科账号没有整合包发布权限".to_string()))
   }
 }
 
