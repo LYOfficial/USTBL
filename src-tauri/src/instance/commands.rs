@@ -1139,14 +1139,6 @@ fn is_known_game_directory(config: &LauncherConfig, directory: &GameDirectory) -
     .any(|known| known.name == directory.name && same_existing_path(&known.dir, &directory.dir))
 }
 
-fn is_safe_path_token(value: &str) -> bool {
-  !value.is_empty()
-    && value != "."
-    && value != ".."
-    && !value.contains("..")
-    && !value.contains(['/', '\\', ':', '\0'])
-}
-
 fn validate_create_instance_inputs(
   name: &str,
   mod_loader_version: &str,
@@ -1157,7 +1149,7 @@ fn validate_create_instance_inputs(
   {
     return Err(InstanceError::InvalidNameError.into());
   }
-  if !mod_loader_version.is_empty() && !is_safe_path_token(mod_loader_version) {
+  if !mod_loader_version.is_empty() && !crate::utils::fs::is_safe_path_token(mod_loader_version) {
     return Err(InstanceError::InvalidSourcePath.into());
   }
   if let Some(filename) = optifine_filename {
