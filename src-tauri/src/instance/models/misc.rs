@@ -3,13 +3,13 @@ use crate::instance::helpers::game_version::{compare_game_versions, get_major_ga
 use crate::instance::helpers::modpack::multimc::snapshot::is_component_instance;
 use crate::launcher_config::models::GameConfig;
 use crate::storage::{load_json_async, save_json_async};
-use crate::utils::image::ImageWrapper;
 use serde::{Deserialize, Serialize};
-use std::cmp::{Ord, Ordering, PartialOrd};
 use std::path::PathBuf;
-use strum_macros::Display;
 use tauri::AppHandle;
 
+pub use super::content::*;
+pub use super::error::*;
+pub use super::origin::*;
 pub use crate::mod_loader::ModLoaderType;
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -37,78 +37,6 @@ pub enum ModLoaderStatus {
   Installing,  // mod loader's library has been downloaded, and installation processors are working
   #[default]
   Installed,
-}
-
-/// Where an instance's modpack was obtained from.
-#[derive(Debug, PartialEq, Eq, Clone, Copy, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum OriginPlatform {
-  Modrinth,
-  CurseForge,
-  Campus,
-  /// Imported from a local archive. There is no remote to follow: the version
-  /// id is the archive's SHA-1 and the instance is never checked for updates.
-  Local,
-}
-
-/// The format of the archive a local import was installed from. A pack in
-/// another format cannot update the instance, so this is kept next to the
-/// version.
-#[derive(Debug, PartialEq, Eq, Clone, Copy, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum PackFormat {
-  MultiMc,
-  Modrinth,
-  CurseForge,
-}
-
-fn default_follow() -> bool {
-  true
-}
-
-/// Optional identity of an instance installed from a platform modpack.
-///
-/// The (platform, project, version) triple is written by the entry that
-/// installed the instance, never inferred. It deliberately carries no instance
-/// id, name or path, so renaming or moving an instance does not affect it.
-#[derive(Debug, PartialEq, Eq, Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct InstanceOrigin {
-  pub platform: OriginPlatform,
-  pub project_id: String,
-  /// Modrinth version id / CurseForge file id / campus immutable version id.
-  pub version_id: String,
-  /// The two fixed attributes of a modpack line.
-  pub game_version: String,
-  pub loader_type: ModLoaderType,
-  /// The user may pause following without losing the identity.
-  #[serde(default = "default_follow")]
-  pub follow: bool,
-  /// Local imports only: the format of the installed archive. Missing on
-  /// instances imported before it was recorded.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub pack_format: Option<PackFormat>,
-}
-
-/// Origin claimed by a download entry, verified against the modpack file before
-/// it is accepted as an [`InstanceOrigin`].
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ModpackOriginInput {
-  pub platform: OriginPlatform,
-  pub project_id: String,
-  pub version_id: String,
-  /// SHA-1 of the modpack archive published by the platform.
-  pub expected_sha1: String,
-  #[serde(default)]
-  pub url: Option<String>,
-  #[serde(default)]
-  pub label: Option<String>,
-  #[serde(default)]
-  pub loader_type: ModLoaderType,
-  /// Local only: the archive to install from, copied into the instance.
-  #[serde(default)]
-  pub local_path: Option<String>,
 }
 
 structstruck::strike! {
@@ -259,150 +187,6 @@ impl InstanceSummary {
   }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, Default)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct LocalModInfo {
-  pub icon_src: ImageWrapper,
-  pub enabled: bool,
-  pub name: String,
-  pub translated_name: Option<String>,
-  pub version: String,
-  pub loader_type: ModLoaderType,
-  pub file_name: String,
-  pub file_path: PathBuf,
-  pub description: String,
-  pub translated_description: Option<String>,
-  pub potential_incompatibility: bool,
-}
-
-impl PartialEq for LocalModInfo {
-  fn eq(&self, other: &Self) -> bool {
-    self.name.to_lowercase() == other.name.to_lowercase() && self.version == other.version
-  }
-}
-
-impl Eq for LocalModInfo {}
-
-impl PartialOrd for LocalModInfo {
-  fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-    Some(self.cmp(other))
-  }
-}
-impl Ord for LocalModInfo {
-  fn cmp(&self, other: &Self) -> Ordering {
-    match self.name.to_lowercase().cmp(&other.name.to_lowercase()) {
-      Ordering::Equal => self.version.cmp(&other.version),
-      order => order,
-    }
-  }
-}
-
-#[derive(Debug, PartialEq, Eq, Clone, Deserialize, Serialize, Default)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ResourcePackInfo {
-  pub name: String,
-  pub description: String,
-  // TODO: is Option necessary?
-  pub icon_src: Option<ImageWrapper>,
-  pub file_path: PathBuf,
-}
-
-#[derive(Debug, PartialEq, Eq, Clone, Deserialize, Serialize, Default)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SchematicInfo {
-  pub name: String,
-  pub file_path: PathBuf,
-}
-
-#[derive(Debug, PartialEq, Eq, Clone, Deserialize, Serialize, Default)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ShaderPackInfo {
-  pub file_name: String,
-  pub file_path: PathBuf,
-}
-
-#[derive(Debug, PartialEq, Eq, Clone, Deserialize, Serialize, Default)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ScreenshotInfo {
-  pub file_name: String,
-  pub file_path: PathBuf,
-  pub time: u64,
-}
-
-#[derive(Debug, Display)]
-#[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
-pub enum InstanceError {
-  InstanceNotFoundByID,
-  ServerNbtReadError,
-  DuplicateServer,
-  FileNotFoundError,
-  InvalidSourcePath,
-  FileCreationFailed,
-  FileCopyFailed,
-  FileMoveFailed,
-  FileOperationError,
-  FolderCreationFailed,
-  ShortcutCreationFailed,
-  ZipFileProcessFailed,
-  WorldNotExistError,
-  LevelParseError,
-  LevelNotExistError,
-  ConflictNameError,
-  InvalidNameError,
-  ClientJsonParseError,
-  AssetIndexParseError,
-  InstallProfileParseError,
-  ModLoaderVersionParseError,
-  ModpackManifestParseError,
-  NetworkError,
-  UnsupportedModLoader,
-  NotSupportChangeModLoader,
-  MainClassNotFound,
-  InstallationDuplicated,
-  ProcessorExecutionFailed,
-  SemaphoreAcquireFailed,
-  LoaderInstallerNotFound,
-  ModpackExportComponentInstance,
-  ModpackExportProfileMissing,
-  ModpackUpdateBusy,
-  ModpackUpdateVerifyFailed,
-  ModpackUpdateMergeInvalid,
-  ModpackUpdateStale,
-  ModpackUpdatePrepareCancelled,
-  ModpackUpdateRemoteInvalid,
-  ModpackUpdateLineMismatch,
-  /// The picked archive is in another format than the local import it should update.
-  ModpackUpdateLocalFormatMismatch,
-  /// The picked archive is for another Minecraft version than the local import.
-  ModpackUpdateLocalGameVersionMismatch,
-  ModpackUpdateUnsupported,
-  ModpackUpdateRunning,
-  ModpackUpdateReinstallRequired,
-  ModpackPublishStale,
-  ModpackUpdateLineGone,
-  ModpackUpdateNotIsolated,
-  ModpackUpdateBaselineMissing,
-  ModpackUpdatePackUnavailable,
-  ModpackPublishPreviousUnavailable,
-  ModpackUpdateUnlinkPending,
-  ModpackUpdateBothVariants,
-  /// The pack locate of an early (pre-hashing) locate failed.
-  ModpackUpdateLocateLocating,
-  ModpackInstallStagingMismatch,
-  ModpackInstallInterrupted,
-  ModpackInstallTaskFailed,
-  ModpackUpdateTaskFailed,
-  ModpackUploadRestarted,
-  ModpackUploadCloudUnavailable,
-  ModpackUploadVerifyFailed,
-  ModpackUploadSessionGone,
-  FileBlockedByAntivirus,
-  FileMissing,
-  FileInaccessible,
-  DiskFull,
-  FileIoFailed,
-}
-
 #[derive(Debug, PartialEq, Eq, Clone, Deserialize, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct OptiFine {
@@ -410,8 +194,6 @@ pub struct OptiFine {
   pub version: String,
   pub status: ModLoaderStatus,
 }
-
-impl std::error::Error for InstanceError {}
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
