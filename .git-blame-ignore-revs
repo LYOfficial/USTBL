@@ -1,0 +1,48 @@
+# Pure file moves, module splits, and visibility-only refactors from
+# refactor/code-structure. Use with:
+#   git blame --ignore-revs-file .git-blame-ignore-revs <file>
+# or configure once per clone:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Move modpack test modules into sibling tests.rs files
+38683a974cc7fc95c5c7db386e10b87e5e8d1dcb
+# Extract shared modpack_core layer
+22fc6301eefa6980136392b712fe86e1f0f6b931
+# Split modpack_update/commands.rs into commands/ submodules
+65038315cf9a49330780651a10a1918406caefc5
+# Relocate non-command helpers out of modpack_update/commands/
+c8e7e4be9a4c15d06d056aa76468eb3259404139
+# Split modpack_publish api/outcome and merge transfer into job
+ffaa2808f72710be962b709d952da82f0fbb4ca5
+# Split modpack_update/sources.rs into sources/ submodules
+0bdce62bbae6af19739fb5a1ea31fcf2215dc5b2
+# Extract campus platform client and move optional_of_downloads
+7cc8ac523377de6d431724fd08042eb7ad8dce64
+# Tighten pub visibility in modpack_core, modpack_update, modpack_publish
+16ae3635b70daad3cb9f8eef5bddc535b6141753
+# Extract tray and startup gate from lib.rs
+4c79a3ca870943b93ba8582aa3c689a18d85c034
+# Split lib.rs command registry and setup by domain
+93744ae02c46867c5149055637fda34ee28444dd
+# Move vUSTB account commands to account/commands/vustb_account.rs
+1b55a471121a8e671cb84a4ec3b64e156d438812
+# Split instance/commands.rs into commands/ submodules
+8da1642c02f8cf03335ba811cff24a98f9ed8a63
+# Move instance-scoped file commands from utils to instance/commands/files.rs
+bbbffe9dffc9212dc669048baa7acd436cb92c89
+# Sink ModLoaderType to crate-level mod_loader.rs
+40472157883df4273ab3cef42270392b6554d254
+# Split instance/models/misc.rs and instance/helpers/misc.rs
+52309f8f98d02dfbe78c23fb5ae0d0c1ecc129cc
+# Move modpack frontend files into src/features/ and common/tree/
+8288d069b711c8273f8706d332e5611e47832de5
+# Split update-modpack-modal into hooks and subcomponents
+90e693edd1a8382aad4aa096b612d3c426567007
+# Split task context into domain hooks and dispatch
+c058bb27f6f25ef8285a2a0d14705c17e1866469
+# Split global-event-handler into per-concern hooks
+c2aa909425b23eae688aa11102dc279aa4be7bf3
+# Split modpack-local-changes-modal into hooks and entry components
+f00d63e1b5c376530e11522d81e443caa829ad67
+# Split publish-modpack-modal into hooks
+fbaa2f93768efe7278c0b0210133ab0fb5dd82be
