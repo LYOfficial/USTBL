@@ -143,14 +143,27 @@ function rustFn(name) {
   return block(source.slice(at), `fn ${name}`, "{", true);
 }
 
-/** Every command path listed in a `generate_handler!` invocation. */
+/**
+ * Every registered command path, without a leading `crate::`: the lists the
+ * domains hand to `collect_commands!` (`$next!([$($acc)* ...])`), the list
+ * `lib.rs` starts it with, and any plain `generate_handler!` list.
+ */
 function registeredCommands() {
-  return allSources("rust")
-    .split("generate_handler![")
-    .slice(1)
+  const sources = allSources("rust");
+  const lists = [
+    ...sources.split("generate_handler![").slice(1),
+    ...sources.split("$next!([$($acc)*").slice(1),
+    ...sources.split(/collect_commands!\(\s*\[/).slice(1),
+  ];
+  return lists
     .flatMap((rest) => rest.slice(0, rest.indexOf("]")).split(","))
-    .map((entry) => entry.replace(/\/\/.*$/gm, "").trim())
-    .filter(Boolean);
+    .map((entry) =>
+      entry
+        .replace(/\/\/.*$/gm, "")
+        .trim()
+        .replace(/^crate::/, "")
+    )
+    .filter((entry) => entry && !entry.startsWith("$"));
 }
 
 module.exports = {

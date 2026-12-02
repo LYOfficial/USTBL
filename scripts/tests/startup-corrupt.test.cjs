@@ -7,16 +7,16 @@ const {
 } = require("./helpers/source.cjs");
 
 test("startup recovers config and account files without an unchecked prompt", () => {
-  const { source: startup } = locate("recover_json(&config_path)");
+  const { source: config } = locate("recover_json(&config_path)");
   assert.match(
-    startup,
+    config,
     /let config_path = <LauncherConfig as Storage>::file_path\(\)/
   );
+  const { source: account } = locate("recover_json(&account_path)");
   assert.match(
-    startup,
+    account,
     /let account_path = <AccountInfo as Storage>::file_path\(\)/
   );
-  assert.match(startup, /recover_json\(&account_path\)/);
   assert.ok(rustFn("take_startup_corrupt_files"));
   assert.ok(
     registeredCommands().some((command) =>
