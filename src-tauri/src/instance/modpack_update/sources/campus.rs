@@ -12,24 +12,6 @@ pub struct CampusVersion {
   pub manifest: CampusManifest,
 }
 
-/// A line of the project listing: its newest version, without the manifest.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct CampusLine {
-  pub id: i64,
-  pub version_number: String,
-  pub game_version: String,
-  pub loader_type: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct CampusProject {
-  #[serde(default)]
-  pub id: i64,
-  #[serde(default)]
-  pub slug: String,
-  pub lines: Vec<CampusLine>,
-}
-
 /// The only manifest format the client reads.
 pub const MANIFEST_FORMAT: &str = "ustbl.modpack/3";
 

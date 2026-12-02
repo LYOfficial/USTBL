@@ -17,6 +17,7 @@ use super::record::{
 };
 use crate::error::{USTBLError, USTBLResult};
 use crate::file_error::AtPath;
+use crate::instance::campus_api::{campus_client, CAMPUS_API};
 use crate::instance::helpers::misc::get_instance_subdir_paths;
 use crate::instance::helpers::modpack::multimc::profile::safe_relative;
 use crate::instance::helpers::modpack::multimc::snapshot::load_required_snapshot;
@@ -28,7 +29,7 @@ use crate::instance::modpack_core::keys::FileKey;
 use crate::instance::modpack_core::rules::RemoteRule;
 use crate::instance::modpack_core::text;
 use crate::instance::modpack_update::plan::scan_cache;
-use crate::instance::modpack_update::sources::{campus_client, loader_slug, CAMPUS_API};
+use crate::instance::modpack_update::sources::loader_slug;
 use crate::utils::fs::ensure_no_reparse_point;
 use crate::utils::web::build_part_upload_client;
 use futures::StreamExt;

@@ -6,9 +6,9 @@
 //! Range requests. There is no full pack: a fresh install reads every file the
 //! same way an update does.
 
-use super::sources::CAMPUS_API;
 use crate::error::{USTBLError, USTBLResult};
 use crate::file_error::AtPath;
+use crate::instance::campus_api::{campus_client, CAMPUS_API};
 use crate::instance::models::misc::InstanceError;
 use async_trait::async_trait;
 use serde::Deserialize;
@@ -660,7 +660,7 @@ impl PackTransport for AppTransport {
   async fn locate(&self, version_id: i64, sha1s: &[String]) -> Result<Located, TransportError> {
     // Only the campus JSON client accepts gzip; Range reads keep the shared
     // no-gzip client so their Content-Length remains meaningful.
-    let client = super::sources::campus_client(&self.app);
+    let client = campus_client(&self.app);
     let url = format!("{CAMPUS_API}/versions/{version_id}/locate");
     // Older servers require `mode`; newer servers ignore it.
     let body = serde_json::json!({ "mode": "update", "sha1s": sha1s });

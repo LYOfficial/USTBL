@@ -4,8 +4,8 @@
 use crate::account::helpers::vustb;
 use crate::account::models::AccountInfo;
 use crate::error::{USTBLError, USTBLResult};
+use crate::instance::campus_api::{campus_client, CAMPUS_API};
 use crate::instance::models::misc::{Instance, InstanceError};
-use crate::instance::modpack_update::sources::{campus_client, CAMPUS_API};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Mutex;

@@ -50,7 +50,8 @@ pub use campus::*;
 pub use light_check::*;
 pub use network::*;
 
-pub const CAMPUS_API: &str = "https://www.ustb.world/api/modpacks";
+pub use crate::instance::campus_api::{campus_client, CampusLine, CampusProject, CAMPUS_API};
+use crate::instance::campus_api::{campus_get, campus_project_single};
 
 const ALL_FILTER: &str = "All";
 

@@ -1,3 +1,4 @@
+pub mod campus_api;
 pub mod commands;
 pub mod constants;
 pub mod helpers;

@@ -753,7 +753,7 @@ where
   Fut: std::future::Future<Output = USTBLResult<()>>,
 {
   // The same list the install dialog offers, so the picks made there apply.
-  let optional = super::super::optional_list::optional_of_downloads(&downloads, root);
+  let optional = super::super::optional::optional_of_downloads(&downloads, root);
   Ok(ArchiveFacts {
     game_version,
     loader,

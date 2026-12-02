@@ -1,4 +1,7 @@
 use super::*;
+use crate::instance::campus_api::{
+  campus_project_queryable, error_detail, is_project_gone_detail, PROJECT_GONE_DETAIL,
+};
 use crate::instance::models::misc::{ModLoaderType, OriginPlatform};
 
 fn origin_at(version_id: &str) -> InstanceOrigin {

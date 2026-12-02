@@ -472,8 +472,7 @@ pub(super) async fn try_adopt(
       if o.platform == OriginPlatform::Campus
         && !may_follow(origin, project, &instance.version, loader_type) =>
     {
-      crate::instance::modpack_update::sources::campus_project_gone(app, &o.project_id).await
-        == Some(true)
+      crate::instance::campus_api::campus_project_gone(app, &o.project_id).await == Some(true)
     }
     _ => false,
   };
