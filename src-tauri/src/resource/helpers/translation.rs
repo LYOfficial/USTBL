@@ -258,6 +258,19 @@ async fn fetch_translation_batch(
   Ok(found)
 }
 
+/// The translated description of one resource, through the batch translator
+/// so the result is cached. `None` when it could not be translated: a missing
+/// translation never blocks showing the resource.
+pub async fn translate_description(
+  app: &AppHandle,
+  source: &OtherResourceSource,
+  resource_id: &str,
+) -> Option<String> {
+  let mut translations =
+    translate_resource_descriptions(app, source, &[resource_id.to_string()]).await;
+  translations.remove(resource_id)
+}
+
 /// Translations for `ids`, from the cache or one batched MCIM request per
 /// [`TRANSLATION_BATCH_SIZE`] missing ids. Never fails: ids that could not be
 /// translated (no translation, or the request failed) are absent from the result.

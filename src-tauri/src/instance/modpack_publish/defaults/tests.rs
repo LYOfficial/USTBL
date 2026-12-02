@@ -50,15 +50,15 @@ fn model(
 
 /// `viewOf(...).fileState`
 fn file_state(m: &PublishDefaults, path: &str) -> &'static str {
-  let folded = key(path);
-  let real = m.files.iter().any(|file| key(&file.path) == folded);
+  let folded = path_key(path);
+  let real = m.files.iter().any(|file| path_key(&file.path) == folded);
   if real && m.included.contains(&folded) {
     return "include";
   }
   if let Some(own) = m
     .rules
     .iter()
-    .find(|rule| rule.kind == RuleKind::File && key(&rule.path) == folded)
+    .find(|rule| rule.kind == RuleKind::File && path_key(&rule.path) == folded)
   {
     return own.state.as_str();
   }
@@ -74,18 +74,18 @@ fn file_state(m: &PublishDefaults, path: &str) -> &'static str {
 
 /// `viewOf(...).dirState`
 fn dir_state(m: &PublishDefaults, path: &str) -> &'static str {
-  let dir = key(path);
+  let dir = path_key(path);
   let states: BTreeSet<&'static str> = m
     .files
     .iter()
-    .filter(|file| key(&file.path).starts_with(&format!("{dir}/")))
+    .filter(|file| path_key(&file.path).starts_with(&format!("{dir}/")))
     .map(|file| file_state(m, &file.path))
     .collect();
   match states.len() {
     0 => m
       .rules
       .iter()
-      .find(|rule| rule.kind == RuleKind::Dir && key(&rule.path) == dir)
+      .find(|rule| rule.kind == RuleKind::Dir && path_key(&rule.path) == dir)
       .or_else(|| covering_rule(&m.rules, path))
       .map_or("remove", |rule| rule.state.as_str()),
     1 => states.into_iter().next().unwrap(),
@@ -94,7 +94,7 @@ fn dir_state(m: &PublishDefaults, path: &str) -> &'static str {
 }
 
 fn is_once(m: &PublishDefaults, path: &str) -> bool {
-  m.once.contains(&key(path))
+  m.once.contains(&path_key(path))
 }
 
 /// `toPublishPayload`: (path, disabled, once) of the ticked files.
@@ -638,7 +638,10 @@ fn file_state_lookups_ignore_the_case_of_the_queried_path() {
 #[test]
 fn the_payload_never_holds_two_files_whose_paths_differ_only_by_case() {
   let m = model(&["a/X.txt", "a/x.txt", "b/y.txt"], None, &[]);
-  let keys: Vec<String> = payload_files(&m).iter().map(|file| key(&file.0)).collect();
+  let keys: Vec<String> = payload_files(&m)
+    .iter()
+    .map(|file| path_key(&file.0))
+    .collect();
   let unique: HashSet<&String> = keys.iter().collect();
   assert_eq!(unique.len(), keys.len());
   assert!(keys.contains(&"b/y.txt".to_string()));

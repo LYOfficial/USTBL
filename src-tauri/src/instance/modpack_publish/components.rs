@@ -13,6 +13,7 @@ use crate::instance::helpers::modpack::multimc::profile::safe_relative;
 use crate::instance::helpers::modpack::multimc::snapshot::ComponentSnapshot;
 use crate::instance::modpack_core::baseline::hash_file;
 use crate::instance::modpack_core::keys::FileKey;
+use crate::utils::fs::is_plain_name;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs;
@@ -53,14 +54,10 @@ pub struct ComponentPlan {
   pub libraries: BTreeMap<String, ComponentBlob>,
 }
 
-fn is_plain_name(name: &str) -> bool {
-  !name.is_empty()
-    && name != "."
-    && name != ".."
-    && name.len() <= 200
-    && name
-      .chars()
-      .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+'))
+/// A component id or library name publishing accepts: a plain name of at
+/// most 200 bytes.
+fn is_publishable_name(name: &str) -> bool {
+  is_plain_name(name) && name.len() <= 200
 }
 
 fn blob_of(path: PathBuf) -> USTBLResult<ComponentBlob> {
@@ -82,7 +79,7 @@ pub fn plan_components(
   fs::create_dir_all(work_dir).at(work_dir)?;
   let mut patches = BTreeMap::new();
   for (uid, patch) in &snapshot.local_patches {
-    if !is_plain_name(uid) {
+    if !is_publishable_name(uid) {
       return Err(USTBLError(format!("Unsupported component id: {uid}")));
     }
     let path = work_dir.join(format!("{uid}.json"));
@@ -97,7 +94,7 @@ pub fn plan_components(
   let mut libraries = BTreeMap::new();
   for library in &snapshot.local_libraries {
     let relative = safe_relative(&library.path)?;
-    if !is_plain_name(&library.filename) {
+    if !is_publishable_name(&library.filename) {
       return Err(USTBLError(format!(
         "Unsupported library name: {}",
         library.filename

@@ -11,6 +11,7 @@ use crate::instance::models::misc::{
   Instance, InstanceError, ModLoaderType, ModpackFileList, SuggestedEntry,
 };
 use crate::resource::helpers::modrinth::fetch_remote_resource_by_local_modrinth;
+use crate::utils::fs::is_plain_name;
 use regex::RegexSet;
 use serde::{Deserialize, Serialize};
 use sha1::Digest;
@@ -481,15 +482,6 @@ pub struct ComponentExport {
   pub entries: Vec<(String, String)>,
   /// Library files to store as `libraries/<name>`, with their path on disk.
   pub libraries: Vec<(String, PathBuf)>,
-}
-
-fn is_plain_name(name: &str) -> bool {
-  !name.is_empty()
-    && name != "."
-    && name != ".."
-    && name
-      .chars()
-      .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+'))
 }
 
 /// `instance.cfg` of the exported pack: what the pack declared, minus machine

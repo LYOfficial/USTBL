@@ -5,6 +5,12 @@ use serde::{Deserialize, Serialize};
 /// Suffix the launcher gives to a mod the player switched off.
 pub const DISABLED_SUFFIX: &str = ".disabled";
 
+/// The key instance paths are compared by: Windows does not tell file names
+/// apart by case.
+pub fn path_key(path: &str) -> String {
+  path.to_lowercase()
+}
+
 #[derive(Debug, PartialEq, Eq, Clone, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileKey {

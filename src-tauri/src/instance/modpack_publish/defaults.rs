@@ -1,3 +1,4 @@
+use crate::instance::modpack_core::keys::path_key;
 use crate::instance::modpack_core::published::{PreviousFile, PreviousRelease};
 use crate::instance::modpack_core::rules::{RemoteRule, RuleKind};
 use serde::{Deserialize, Serialize};
@@ -29,34 +30,30 @@ impl PublishDefaults {
   /// explicitly, or not covered by an ignore/delete rule. This is what the
   /// publish tree shows for the file before the author touches it.
   pub fn publishes(&self, path: &str) -> bool {
-    let folded = key(path);
+    let folded = path_key(path);
     if self.included.binary_search(&folded).is_ok() {
       return true;
     }
     let own_rule = self
       .rules
       .iter()
-      .any(|rule| rule.kind == RuleKind::File && key(&rule.path) == folded);
+      .any(|rule| rule.kind == RuleKind::File && path_key(&rule.path) == folded);
     !own_rule && covering_rule(&self.rules, path).is_none()
   }
-}
-
-fn key(path: &str) -> String {
-  path.to_lowercase()
 }
 
 pub fn normalize_disk_files(all: &[String]) -> Vec<DiskFile> {
   let mut files: HashMap<String, DiskFile> = HashMap::new();
   let mut order = Vec::new();
   for path in all {
-    let folded = key(path);
+    let folded = path_key(path);
     let disabled = folded.ends_with(DISABLED_SUFFIX);
     if disabled {
       let base = &path[..path.len() - DISABLED_SUFFIX.len()];
-      if base.is_empty() || !key(base).starts_with("mods/") {
+      if base.is_empty() || !path_key(base).starts_with("mods/") {
         continue;
       }
-      let folded = key(base);
+      let folded = path_key(base);
       if let Some(existing) = files.get_mut(&folded) {
         existing.conflict = true;
       } else {
@@ -119,12 +116,12 @@ fn strip_ghosts(
   let file_ghosts: HashSet<String> = ghosts
     .iter()
     .filter(|ghost| ghost.kind == RuleKind::File)
-    .map(|ghost| key(&ghost.path))
+    .map(|ghost| path_key(&ghost.path))
     .collect();
   ghosts
     .into_iter()
     .filter(|ghost| {
-      let folded = key(&ghost.path);
+      let folded = path_key(&ghost.path);
       if !taken.insert(folded.clone()) || disk_keys.contains(&folded) {
         return false;
       }
@@ -145,11 +142,11 @@ fn strip_ghosts(
 }
 
 fn mentioned(entry: &SuggestedEntry, previous: &[PreviousFile], rules: &[RemoteRule]) -> bool {
-  let wanted = key(&entry.path);
+  let wanted = path_key(&entry.path);
   let inside = |other: &str| other == wanted || other.starts_with(&format!("{wanted}/"));
-  previous.iter().any(|file| inside(&key(&file.path)))
+  previous.iter().any(|file| inside(&path_key(&file.path)))
     || rules.iter().any(|rule| {
-      let rule_key = key(&rule.path);
+      let rule_key = path_key(&rule.path);
       inside(&rule_key)
         || (rule.kind == RuleKind::Dir && wanted.starts_with(&format!("{rule_key}/")))
     })
@@ -167,7 +164,7 @@ pub fn create_initial_model(
   suggested: &[SuggestedEntry],
 ) -> PublishDefaults {
   let files = normalize_disk_files(all);
-  let disk_keys: HashSet<String> = files.iter().map(|file| key(&file.path)).collect();
+  let disk_keys: HashSet<String> = files.iter().map(|file| path_key(&file.path)).collect();
   let disk_dirs = dir_keys(&disk_keys);
   let previous_files = previous
     .map(|release| release.files.as_slice())
@@ -177,7 +174,7 @@ pub fn create_initial_model(
     .unwrap_or_default();
   let mut ghosts = Vec::new();
   for file in previous_files {
-    if !disk_keys.contains(&key(&file.path)) {
+    if !disk_keys.contains(&path_key(&file.path)) {
       ghosts.push(GhostEntry {
         path: file.path.clone(),
         kind: RuleKind::File,
@@ -186,8 +183,8 @@ pub fn create_initial_model(
   }
   for rule in &rules {
     let present = match rule.kind {
-      RuleKind::File => disk_keys.contains(&key(&rule.path)),
-      RuleKind::Dir => disk_dirs.contains(&key(&rule.path)),
+      RuleKind::File => disk_keys.contains(&path_key(&rule.path)),
+      RuleKind::Dir => disk_dirs.contains(&path_key(&rule.path)),
     };
     if !present {
       ghosts.push(GhostEntry {
@@ -208,12 +205,12 @@ pub fn create_initial_model(
   }
   let previous_by_key: HashMap<String, &PreviousFile> = previous_files
     .iter()
-    .map(|file| (key(&file.path), file))
+    .map(|file| (path_key(&file.path), file))
     .collect();
   let mut included = BTreeSet::new();
   let mut once = BTreeSet::new();
   for file in &files {
-    let folded = key(&file.path);
+    let folded = path_key(&file.path);
     let Some(previous) = previous_by_key.get(&folded) else {
       continue;
     };
@@ -222,7 +219,7 @@ pub fn create_initial_model(
     }
     if !rules
       .iter()
-      .any(|rule| rule.kind == RuleKind::File && key(&rule.path) == folded)
+      .any(|rule| rule.kind == RuleKind::File && path_key(&rule.path) == folded)
       && covering_rule(&rules, &file.path).is_some()
     {
       included.insert(folded);

@@ -4,7 +4,7 @@
 //! full download.
 
 use super::file_diff::RangeArchive;
-use super::preview::{preview_remote, run_preview, PreviewRun};
+use super::preview::{preview_from_listing, PreviewRun};
 use super::range_zip::{read_listing, HttpSource, RangeSource, ZipListing};
 use super::sources::{
   archive_facts, downloaded_archive, matching_remote_cache, plain_download, remote_dir,
@@ -259,7 +259,7 @@ async fn attempt(
   )
   .await?;
   let facts = archive_facts(app, &manifest, root, origin).await?;
-  let mut remote = preview_remote(
+  let run = preview_from_listing(
     facts,
     latest,
     &listing,
@@ -267,10 +267,10 @@ async fn attempt(
     root,
     instance_name,
     baseline,
+    optional_choice,
+    false,
   )
   .await?;
-  super::optional::select(&mut remote, root, baseline, optional_choice);
-  let run = run_preview(root, baseline, remote, &listing, &source, false).await?;
   log::info!(
     "modpack preview range: served by {}",
     source

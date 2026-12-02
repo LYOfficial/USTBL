@@ -8,19 +8,14 @@
 pub mod misc;
 
 use crate::error::USTBLResult;
-use crate::launcher_config::models::LauncherConfig;
 use crate::resource::helpers::batch_lookup::{lookup_across_sources, LookupOutcome};
 use crate::resource::helpers::hashing::curseforge_fingerprint_file_async;
-use crate::resource::helpers::mcim::{
-  curseforge_api_base, get_content_source_priority_list, ContentSource,
-};
+use crate::resource::helpers::mcim::{content_source_priority, curseforge_api_base, ContentSource};
 use crate::resource::helpers::misc::{
   apply_local_resource_enhancements, apply_other_resource_enhancements, version_pack_sort,
 };
 use crate::resource::helpers::mod_db::handle_search_query;
-use crate::resource::helpers::translation::{
-  apply_cached_translations, translate_resource_descriptions,
-};
+use crate::resource::helpers::translation::apply_cached_translations;
 use crate::resource::models::{
   OtherResourceApiEndpoint, OtherResourceFileInfo, OtherResourceInfo, OtherResourceRequestType,
   OtherResourceSearchQuery, OtherResourceSearchRes, OtherResourceSource, OtherResourceVersionPack,
@@ -37,7 +32,6 @@ use misc::{
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
 
 const ALL_FILTER: &str = "All";
@@ -52,15 +46,6 @@ const MAX_CONCURRENT_REQUESTS: usize = 4;
 #[derive(Serialize)]
 struct CurseForgeFingerprintsBody {
   fingerprints: Vec<u32>,
-}
-
-fn content_source_priority(app: &AppHandle) -> Vec<ContentSource> {
-  match app.state::<Mutex<LauncherConfig>>().lock() {
-    Ok(config) => get_content_source_priority_list(&config),
-    // The mirror is the only source guaranteed to work without an API key, so
-    // prefer it when the configuration cannot be read.
-    Err(_) => vec![ContentSource::Mcim, ContentSource::Official],
-  }
 }
 
 pub async fn fetch_resource_list_by_name_curseforge(
@@ -509,21 +494,6 @@ pub async fn fetch_remote_resource_by_local_curseforge(
     .await?
     .remove(&fingerprint)
     .ok_or_else(|| ResourceError::ParseError.into())
-}
-/// Translate a CurseForge description through MCIM's translation service.
-pub async fn translate_description_curseforge(
-  app: &AppHandle,
-  resource_id: &str,
-) -> USTBLResult<Option<String>> {
-  // Goes through the shared batch translator so the result is cached; failures
-  // yield Ok(None) to avoid blocking major functionality.
-  let mut translations = translate_resource_descriptions(
-    app,
-    &OtherResourceSource::CurseForge,
-    &[resource_id.to_string()],
-  )
-  .await;
-  Ok(translations.remove(resource_id))
 }
 
 #[cfg(test)]

@@ -1,5 +1,6 @@
 //! Ignore/delete rules of a modpack manifest.
 
+use super::keys::path_key;
 use serde::{Deserialize, Serialize};
 
 /// Whether a publish rule covers one file or a whole directory.
@@ -46,15 +47,11 @@ pub struct RemoteRule {
   pub state: RuleState,
 }
 
-fn key(path: &str) -> String {
-  path.to_lowercase()
-}
-
 pub(crate) fn covering_rule<'a>(rules: &'a [RemoteRule], path: &str) -> Option<&'a RemoteRule> {
-  let folded = key(path);
+  let folded = path_key(path);
   rules
     .iter()
     .filter(|rule| rule.kind == RuleKind::Dir)
-    .filter(|rule| folded.starts_with(&format!("{}/", key(&rule.path))))
-    .max_by_key(|rule| key(&rule.path).len())
+    .filter(|rule| folded.starts_with(&format!("{}/", path_key(&rule.path))))
+    .max_by_key(|rule| path_key(&rule.path).len())
 }

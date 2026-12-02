@@ -10,7 +10,7 @@
 //! told apart. `Judge` carries those differences; everything else is shared.
 
 use super::baseline::hash_file;
-use super::keys::{FileKey, LocalState, DISABLED_SUFFIX};
+use super::keys::{path_key, FileKey, LocalState, DISABLED_SUFFIX};
 use super::layout::CONTENT_DIRS;
 use super::local_change::{LocalChange, LocalChangeKind, NoDiffReason};
 use super::local_scan::{collect_states_cached, LocalScanCache};
@@ -135,10 +135,6 @@ pub struct Spec<'a> {
   pub judge: Judge<'a>,
 }
 
-fn folded(path: &str) -> String {
-  path.to_lowercase()
-}
-
 fn key_of(file: &PreviousFile) -> FileKey {
   FileKey {
     sha1: file.sha1.clone(),
@@ -147,7 +143,7 @@ fn key_of(file: &PreviousFile) -> FileKey {
 }
 
 fn in_content_dir(path: &str) -> bool {
-  let folded = folded(path);
+  let folded = path_key(path);
   CONTENT_DIRS
     .iter()
     .any(|dir| folded.starts_with(&format!("{dir}/")))
@@ -180,12 +176,12 @@ fn size_on_disk(root: &Path, path: &str, disabled: bool) -> Option<u64> {
 pub fn scan_targets(files: &[DiskFile], release: &[PreviousFile]) -> BTreeMap<String, FileKey> {
   let listed: HashMap<String, &PreviousFile> = release
     .iter()
-    .map(|file| (folded(&file.path), file))
+    .map(|file| (path_key(&file.path), file))
     .collect();
   files
     .iter()
     .filter_map(|file| {
-      let found = listed.get(&folded(&file.path))?;
+      let found = listed.get(&path_key(&file.path))?;
       Some((file.path.clone(), key_of(found)))
     })
     .collect()
@@ -235,7 +231,7 @@ pub fn classify(spec: &Spec) -> io::Result<Vec<ChangeDetailEntry>> {
   let listed: HashMap<String, &PreviousFile> = spec
     .release
     .iter()
-    .map(|file| (folded(&file.path), file))
+    .map(|file| (path_key(&file.path), file))
     .collect();
 
   let targets = match &spec.judge {
@@ -243,7 +239,7 @@ pub fn classify(spec: &Spec) -> io::Result<Vec<ChangeDetailEntry>> {
     Judge::Baseline(baseline) if baseline.with_diff => spec
       .release
       .iter()
-      .filter(|file| file.once && !baseline.ignored_whole.contains(&folded(&file.path)))
+      .filter(|file| file.once && !baseline.ignored_whole.contains(&path_key(&file.path)))
       .map(|file| (file.path.clone(), key_of(file)))
       .collect(),
     Judge::Baseline(_) => BTreeMap::new(),
@@ -253,7 +249,7 @@ pub fn classify(spec: &Spec) -> io::Result<Vec<ChangeDetailEntry>> {
   let mut entries = Vec::new();
   if let Judge::Baseline(baseline) = &spec.judge {
     for file in spec.release {
-      let path = folded(&file.path);
+      let path = path_key(&file.path);
       if baseline.ignored_whole.contains(&path) || file.once {
         continue;
       }
@@ -301,7 +297,7 @@ pub fn classify(spec: &Spec) -> io::Result<Vec<ChangeDetailEntry>> {
   }
 
   for file in spec.files {
-    let Some(before) = listed.get(&folded(&file.path)) else {
+    let Some(before) = listed.get(&path_key(&file.path)) else {
       if let Some(entry) = added_entry(spec, file) {
         entries.push(entry);
       }

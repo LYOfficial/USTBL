@@ -1,10 +1,9 @@
 use crate::error::{USTBLError, USTBLResult};
 use crate::resource::helpers::batch_lookup::{lookup_across_sources, LookupOutcome};
 use crate::resource::helpers::mcim::{
-  acquire_mcim_api_permit_for, get_content_source_priority_list, modrinth_api_base, ContentSource,
+  acquire_mcim_api_permit_for, content_source_priority, modrinth_api_base, ContentSource,
 };
 use crate::resource::helpers::misc::version_pack_sort;
-use crate::resource::helpers::translation::translate_resource_descriptions;
 use crate::resource::models::{
   OtherResourceApiEndpoint, OtherResourceDependency, OtherResourceFileInfo, OtherResourceInfo,
   OtherResourceRequestType, OtherResourceSearchRes, OtherResourceSource, OtherResourceVersionPack,
@@ -48,20 +47,6 @@ where
     .json::<T>()
     .await
     .map_err(|_| ResourceError::ParseError.into())
-}
-
-/// Effective content source order for the current configuration.
-///
-/// Falling back to the mirror keeps the launcher working when the configuration
-/// cannot be read.
-pub fn content_source_priority(app: &AppHandle) -> Vec<ContentSource> {
-  match app
-    .state::<std::sync::Mutex<crate::launcher_config::models::LauncherConfig>>()
-    .lock()
-  {
-    Ok(config) => get_content_source_priority_list(&config),
-    Err(_) => vec![ContentSource::Mcim, ContentSource::Official],
-  }
 }
 
 /// Run a Modrinth API request against every configured source in order. MCIM
@@ -445,21 +430,6 @@ impl From<ModrinthSearchRes> for OtherResourceSearchRes {
       page_size: res.limit,
     }
   }
-}
-
-pub async fn translate_description_modrinth(
-  app: &AppHandle,
-  resource_id: &str,
-) -> USTBLResult<Option<String>> {
-  // Goes through the shared batch translator so the result is cached; failures
-  // yield Ok(None) to avoid blocking major functionality.
-  let mut translations = translate_resource_descriptions(
-    app,
-    &OtherResourceSource::Modrinth,
-    &[resource_id.to_string()],
-  )
-  .await;
-  Ok(translations.remove(resource_id))
 }
 
 #[cfg(test)]

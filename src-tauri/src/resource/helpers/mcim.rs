@@ -20,7 +20,8 @@
 //! See <https://www.mcimirror.top/guide/start/getting-started>.
 
 use crate::launcher_config::models::LauncherConfig;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Mutex};
+use tauri::{AppHandle, Manager};
 use tokio::sync::{Semaphore, SemaphorePermit};
 use url::Url;
 
@@ -65,6 +66,17 @@ pub fn get_content_source_priority_list(launcher_config: &LauncherConfig) -> Vec
       false => vec![ContentSource::Official, ContentSource::Mcim],
     },
     _ => vec![ContentSource::Mcim, ContentSource::Official],
+  }
+}
+
+/// Effective content source order for the current configuration.
+///
+/// Falling back to the mirror keeps the launcher working when the configuration
+/// cannot be read: it is the only source guaranteed to work without an API key.
+pub fn content_source_priority(app: &AppHandle) -> Vec<ContentSource> {
+  match app.state::<Mutex<LauncherConfig>>().lock() {
+    Ok(config) => get_content_source_priority_list(&config),
+    Err(_) => vec![ContentSource::Mcim, ContentSource::Official],
   }
 }
 

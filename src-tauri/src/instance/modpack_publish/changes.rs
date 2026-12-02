@@ -9,7 +9,7 @@ use crate::instance::models::misc::InstanceError;
 use crate::instance::modpack_core::base_store;
 use crate::instance::modpack_core::baseline::ModpackBaseline;
 use crate::instance::modpack_core::change_core::{self, ChangeClass, Judge, Spec};
-use crate::instance::modpack_core::keys::DISABLED_SUFFIX;
+use crate::instance::modpack_core::keys::{path_key, DISABLED_SUFFIX};
 use crate::instance::modpack_core::local_scan::LocalScanCache;
 use crate::instance::modpack_core::published::PreviousRelease;
 use crate::instance::modpack_core::text::{self, normalize_text, NotTextReason, MAX_TEXT_SIZE};
@@ -73,10 +73,6 @@ pub fn select_publish_base(
   })
 }
 
-fn folded(path: &str) -> String {
-  path.to_lowercase()
-}
-
 /// One entry per changed file. A file whose size differs from the previous
 /// release is changed without being hashed; an added file is not read at all.
 /// Hashes come from `cache`, which the local-change scan shares.
@@ -98,7 +94,7 @@ pub fn classify(
     entries
       .into_iter()
       .map(|entry| PublishChange {
-        local_ignored: locally_ignored.contains(&folded(&entry.path)),
+        local_ignored: locally_ignored.contains(&path_key(&entry.path)),
         path: entry.path,
         kind: entry.class,
         previous_sha1: entry.baseline.as_ref().map(|key| key.sha1.clone()),
@@ -120,12 +116,12 @@ pub fn locally_ignored(root: &Path, baseline: Option<&ModpackBaseline>) -> HashS
   ignored
     .files
     .keys()
-    .map(|path| folded(path))
+    .map(|path| path_key(path))
     .chain(
       ignored
         .added
         .iter()
-        .map(|path| folded(logical_disk_path(path))),
+        .map(|path| path_key(logical_disk_path(path))),
     )
     .collect()
 }

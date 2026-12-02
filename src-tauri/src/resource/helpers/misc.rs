@@ -1,8 +1,7 @@
 use crate::error::USTBLResult;
 use crate::launcher_config::models::LauncherConfig;
-use crate::resource::helpers::curseforge::translate_description_curseforge;
 use crate::resource::helpers::mod_db::ModDataBase;
-use crate::resource::helpers::modrinth::misc::translate_description_modrinth;
+use crate::resource::helpers::translation::translate_description;
 use crate::resource::models::{
   OtherResourceInfo, OtherResourceSource, OtherResourceVersionPack, ResourceError, ResourceType,
   SourceType,
@@ -278,9 +277,8 @@ pub async fn apply_other_resource_enhancements(
 
   // Get translated description
   let translated_desc = match resource_info.source {
-    OtherResourceSource::Modrinth => translate_description_modrinth(app, &resource_info.id).await?,
-    OtherResourceSource::CurseForge => {
-      translate_description_curseforge(app, &resource_info.id).await?
+    OtherResourceSource::Modrinth | OtherResourceSource::CurseForge => {
+      translate_description(app, &resource_info.source, &resource_info.id).await
     }
     _ => None,
   };

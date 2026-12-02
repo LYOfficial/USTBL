@@ -35,6 +35,17 @@ pub fn is_safe_path_token(value: &str) -> bool {
     && !value.contains(['/', '\\', ':', '\0'])
 }
 
+/// A single file name of the plain character set component packs use:
+/// ASCII letters, digits and `._-+`, and not `.` or `..`.
+pub fn is_plain_name(name: &str) -> bool {
+  !name.is_empty()
+    && name != "."
+    && name != ".."
+    && name
+      .chars()
+      .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+'))
+}
+
 fn same_component(left: &std::path::Component<'_>, right: &std::path::Component<'_>) -> bool {
   #[cfg(windows)]
   {
@@ -717,6 +728,16 @@ impl Drop for RemoveDirGuard {
 mod path_bounds_tests {
   use super::*;
   use crate::storage::test_support::TempDir;
+
+  #[test]
+  fn a_plain_name_is_one_component_of_the_plain_character_set() {
+    for name in ["net.minecraft", "lwjgl-3.3.1+natives.jar", "a_b"] {
+      assert!(is_plain_name(name), "{name}");
+    }
+    for name in ["", ".", "..", "a/b", "a\\b", "c:", "a b", "名字"] {
+      assert!(!is_plain_name(name), "{name}");
+    }
+  }
 
   #[test]
   fn only_a_single_normal_component_is_a_plain_file_name() {

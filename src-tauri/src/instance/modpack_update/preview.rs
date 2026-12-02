@@ -326,6 +326,35 @@ pub async fn run_preview(
   })
 }
 
+/// Describe the version a listing stands for, apply the player's optional
+/// choice and plan the update: the same steps whether the bytes are read by
+/// ranges or from the archive on disk.
+#[allow(clippy::too_many_arguments)]
+pub async fn preview_from_listing(
+  facts: ArchiveFacts,
+  latest: &LatestVersion,
+  listing: &ZipListing,
+  source: &dyn RangeSource,
+  root: &Path,
+  instance_name: &str,
+  baseline: &ModpackBaseline,
+  optional_choice: &[String],
+  fresh: bool,
+) -> USTBLResult<PreviewRun> {
+  let mut remote = preview_remote(
+    facts,
+    latest,
+    listing,
+    source,
+    root,
+    instance_name,
+    baseline,
+  )
+  .await?;
+  super::optional::select(&mut remote, root, baseline, optional_choice);
+  run_preview(root, baseline, remote, listing, source, fresh).await
+}
+
 /// What a player sees of a plan, and what applying it does, without the keys
 /// of the files to write (those differ between a preview and a full plan by
 /// design). Compared line by line, so a difference can be named.
@@ -399,7 +428,7 @@ pub async fn accepts(
   let attempt = async {
     let source = LocalSource::new(PathBuf::from(archive));
     let listing = read_listing(&source).await?;
-    let mut remote = preview_remote(
+    preview_from_listing(
       facts,
       latest,
       &listing,
@@ -407,10 +436,10 @@ pub async fn accepts(
       root,
       instance_name,
       baseline,
+      optional_choice,
+      fresh,
     )
-    .await?;
-    super::optional::select(&mut remote, root, baseline, optional_choice);
-    run_preview(root, baseline, remote, &listing, &source, fresh).await
+    .await
   };
   let run = match attempt.await {
     Ok(run) => run,
