@@ -1,4 +1,4 @@
-use crate::instance::models::misc::ModLoaderType;
+use crate::mod_loader::ModLoaderType;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::str::FromStr;

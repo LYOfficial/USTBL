@@ -6,6 +6,7 @@ mod file_error;
 mod instance;
 mod launch;
 mod launcher_config;
+mod mod_loader;
 mod partial;
 mod resource;
 mod startup;

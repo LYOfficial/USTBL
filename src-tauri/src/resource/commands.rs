@@ -1,8 +1,9 @@
 use crate::error::USTBLResult;
 use crate::instance::helpers::client_json::McClientInfo;
 use crate::instance::helpers::misc::get_instance_subdir_path_by_id;
-use crate::instance::models::misc::{InstanceSubdirType, ModLoaderType};
+use crate::instance::models::misc::InstanceSubdirType;
 use crate::launcher_config::models::LauncherConfig;
+use crate::mod_loader::ModLoaderType;
 use crate::resource::helpers::curseforge::{
   fetch_remote_resource_by_id_curseforge, fetch_remote_resource_by_local_curseforge,
   fetch_resource_list_by_name_curseforge, fetch_resource_version_packs_curseforge,
