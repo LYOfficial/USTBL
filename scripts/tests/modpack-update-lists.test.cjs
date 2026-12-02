@@ -20,17 +20,22 @@ function load(file, requireModule) {
   return module.exports;
 }
 
-const choiceUtils = load("src/features/modpack-update/modpack-update-choices.ts", () => ({}));
-const lists = load("src/features/modpack-update/modpack-update-lists.tsx", (name) =>
-  name === "react"
-    ? {
-        memo: (component) => component,
-        useMemo: (fn) => fn(),
-        useState: () => [],
-      }
-    : name === "@/features/modpack-update/modpack-update-choices"
-      ? choiceUtils
-      : {}
+const choiceUtils = load(
+  "src/features/modpack-update/modpack-update-choices.ts",
+  () => ({})
+);
+const lists = load(
+  "src/features/modpack-update/modpack-update-lists.tsx",
+  (name) =>
+    name === "react"
+      ? {
+          memo: (component) => component,
+          useMemo: (fn) => fn(),
+          useState: () => [],
+        }
+      : name === "@/features/modpack-update/modpack-update-choices"
+        ? choiceUtils
+        : {}
 );
 
 const hunk = () => ({
@@ -106,10 +111,13 @@ test("collapsed diff files do not keep their diff mounted", () => {
 });
 
 test("the update dialog hands conflicts to memoized items with stable callbacks", () => {
-  const modal = read("src/features/modpack-update/update-modpack-modal.tsx");
-  assert.match(modal, /<ConflictItem[^>]*onChoose=\{chooseOne\}/s);
+  const modal = locate("const UpdateModpackModal:", "frontend").source;
+  const panel = locate("const UpdateConflictPanel:", "frontend").source;
+  const choices = locate("function useConflictChoices(", "frontend").source;
+  assert.match(modal, /<UpdateConflictPanel[^>]*chooseOne=\{chooseOne\}/s);
+  assert.match(panel, /<ConflictItem[^>]*onChoose=\{chooseOne\}/s);
   assert.match(
-    modal,
+    choices,
     /const chooseOne = useCallback\([\s\S]*?setChoices\(\(prev\)[\s\S]*?\[\]\s*\)/
   );
   // Choosing all is one state update, not one per conflict.
@@ -138,26 +146,31 @@ test("the file-level answer sets every block and shows none when they differ", (
     /const keys = conflict\.hunks\.map\(\(_, index\) => hunkKey/
   );
   assert.match(source, /\? first\s*: null/);
-  const modal = read("src/features/modpack-update/update-modpack-modal.tsx");
+  const panel = locate("const UpdateConflictPanel:", "frontend").source;
   const chooseMany = block(
     locate("const chooseMany =", "frontend").source,
     "const chooseMany =",
     "("
   );
   assert.equal(chooseMany.match(/setChoices\(/g).length, 1);
-  assert.match(modal, /onChooseMany=\{chooseMany\}/);
+  const modal = locate("const UpdateModpackModal:", "frontend").source;
+  assert.match(modal, /<UpdateConflictPanel[^>]*chooseMany=\{chooseMany\}/s);
+  assert.match(panel, /onChooseMany=\{chooseMany\}/);
 });
 
 test("the dialog can expand and collapse every conflict card", () => {
   const modal = read("src/features/modpack-update/update-modpack-modal.tsx");
+  const conflicts = locate("const UpdateConflictPanel:", "frontend").source;
   // The shared toolbar draws the two icon buttons, like an IDE's expand all / collapse all.
   assert.match(modal, /onExpandAll=/);
-  assert.match(modal, /expandAll\(true\)/);
-  assert.match(modal, /expandAll\(false\)/);
+  assert.match(conflicts, /expandAll\(true\)/);
+  assert.match(conflicts, /expandAll\(false\)/);
+  assert.match(modal, /<UpdateConflictPanel[^>]*expandAll=\{expandAll\}/s);
   const panel = read("src/features/modpack-changes/file-panel.tsx");
   assert.match(panel, /\[onExpandAll, "expandAll", LuUnfoldVertical\]/);
   assert.match(panel, /\[onCollapseAll, "collapseAll", LuFoldVertical\]/);
   assert.match(modal, /expandSignal=\{expandSignal\}/);
+  assert.match(conflicts, /expandSignal=\{expandSignal\}/);
   // Cards still start open.
   assert.match(modal, /useState<DiffExpandSignal>\(\{\s*open: true,/);
   const diff = read("src/features/modpack-changes/diff-view.tsx");

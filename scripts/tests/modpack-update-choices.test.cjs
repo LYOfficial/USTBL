@@ -179,12 +179,6 @@ test("remembered answers of the same plan are restored, defaults fill the rest",
 });
 
 test("the dialog submits the filled-in answers", () => {
-  const modal = fs.readFileSync(
-    path.join(
-      __dirname,
-      "../../src/features/modpack-update/update-modpack-modal.tsx"
-    ),
-    "utf8"
-  );
-  assert.match(modal, /withDefaultChoices\(plan\.conflicts, choices\)/);
+  const flow = locate("function useModpackUpdateFlow(", "frontend").source;
+  assert.match(flow, /withDefaultChoices\(plan\.conflicts, choices\)/);
 });

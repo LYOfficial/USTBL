@@ -3,12 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const ts = require("typescript");
-const {
-  allSources,
-  block,
-  locate,
-  rustFn,
-} = require("./helpers/source.cjs");
+const { allSources, block, locate, rustFn } = require("./helpers/source.cjs");
 
 function load(file, requireModule = () => ({})) {
   const module = { exports: {} };
@@ -35,25 +30,30 @@ const fileError = load("src/utils/file-error.ts");
 const fuzzyFilter = load("src/utils/fuzzy-filter.ts");
 const diffRank = load("src/features/modpack-changes/diff-rank.ts");
 const pathTree = load("src/utils/path-tree.ts");
-const updateOrder = load("src/features/modpack-update/modpack-update-order.ts", (name) =>
-  name === "@/features/modpack-changes/diff-rank"
-    ? diffRank
-    : name === "@/utils/path-tree"
-      ? pathTree
-      : {}
+const updateOrder = load(
+  "src/features/modpack-update/modpack-update-order.ts",
+  (name) =>
+    name === "@/features/modpack-changes/diff-rank"
+      ? diffRank
+      : name === "@/utils/path-tree"
+        ? pathTree
+        : {}
 );
-const stages = load("src/features/campus-install/campus-install-task.ts", (name) =>
-  name === "@/utils/file-error" ? fileError : {}
+const stages = load(
+  "src/features/campus-install/campus-install-task.ts",
+  (name) => (name === "@/utils/file-error" ? fileError : {})
 );
 const renameSuggestion = load("src/utils/rename-suggestion.ts");
-const update = load("src/features/modpack-update/modpack-update-task.ts", (name) =>
-  name.endsWith("modpack-update-choices")
-    ? choices
-    : name === "@/utils/file-error"
-      ? fileError
-      : name === "@/utils/rename-suggestion"
-        ? renameSuggestion
-        : stages
+const update = load(
+  "src/features/modpack-update/modpack-update-task.ts",
+  (name) =>
+    name.endsWith("modpack-update-choices")
+      ? choices
+      : name === "@/utils/file-error"
+        ? fileError
+        : name === "@/utils/rename-suggestion"
+          ? renameSuggestion
+          : stages
 );
 
 test("update groups are separate from installs, have ordered stages and a clean title", () => {
@@ -415,54 +415,70 @@ test("reopened dialog restores a failed plan's choices, submits once and closes 
       changes: [],
       toLabel: "next",
     };
+    const requireModule = (name) => {
+      if (name === "react") return react;
+      if (name === "react-i18next")
+        return { useTranslation: () => ({ t: (key) => key }) };
+      if (name === "@/contexts/config")
+        return {
+          useLauncherConfig: () => ({
+            config: { appearance: { theme: {} } },
+          }),
+        };
+      if (name === "@/contexts/toast")
+        return { useToast: () => (notice) => notifications.push(notice) };
+      if (name === "@/contexts/global-data")
+        return {
+          useGlobalData: () => ({
+            getInstanceList: () => [],
+            checkModpackUpdate: async () => ({ status: "available" }),
+          }),
+        };
+      if (name === "@/features/modpack-update/modpack-update-choices")
+        return choices;
+      if (name === "@/utils/fuzzy-filter") return fuzzyFilter;
+      if (name === "@/features/modpack-update/modpack-update-order")
+        return updateOrder;
+      if (name === "@/utils/rename-suggestion") return renameSuggestion;
+      if (name === "@/enums/service-error") return { InstanceError: {} };
+      if (name === "@/services/modpack-update")
+        return {
+          ModpackUpdateService: {
+            recoverModpackUpdate: async () => ({
+              status: "success",
+              data: false,
+            }),
+            prepareModpackUpdate: async () => ({
+              status: "success",
+              data: plan,
+            }),
+            applyModpackUpdate: async (...args) => {
+              submitted.push(args);
+              return {
+                status: "success",
+                data: { group: "modpack-update?test@1" },
+              };
+            },
+          },
+        };
+      return modules[name] ?? {};
+    };
+    const modules = {};
+    for (const file of [
+      "use-conflict-choices.ts",
+      "use-modpack-update-flow.ts",
+      "update-conflict-panel.tsx",
+      "update-modpack-progress.tsx",
+    ]) {
+      const specifier = `@/features/modpack-update/${file.replace(/\.tsx?$/, "")}`;
+      modules[specifier] = load(
+        `src/features/modpack-update/${file}`,
+        requireModule
+      );
+    }
     const modal = load(
       "src/features/modpack-update/update-modpack-modal.tsx",
-      (name) => {
-        if (name === "react") return react;
-        if (name === "react-i18next")
-          return { useTranslation: () => ({ t: (key) => key }) };
-        if (name === "@/contexts/config")
-          return {
-            useLauncherConfig: () => ({
-              config: { appearance: { theme: {} } },
-            }),
-          };
-        if (name === "@/contexts/toast")
-          return { useToast: () => (notice) => notifications.push(notice) };
-        if (name === "@/contexts/global-data")
-          return {
-            useGlobalData: () => ({
-              getInstanceList: () => [],
-              checkModpackUpdate: async () => ({ status: "available" }),
-            }),
-          };
-        if (name === "@/features/modpack-update/modpack-update-choices") return choices;
-        if (name === "@/utils/fuzzy-filter") return fuzzyFilter;
-        if (name === "@/features/modpack-update/modpack-update-order") return updateOrder;
-        if (name === "@/utils/rename-suggestion") return renameSuggestion;
-        if (name === "@/enums/service-error") return { InstanceError: {} };
-        if (name === "@/services/modpack-update")
-          return {
-            ModpackUpdateService: {
-              recoverModpackUpdate: async () => ({
-                status: "success",
-                data: false,
-              }),
-              prepareModpackUpdate: async () => ({
-                status: "success",
-                data: plan,
-              }),
-              applyModpackUpdate: async (...args) => {
-                submitted.push(args);
-                return {
-                  status: "success",
-                  data: { group: "modpack-update?test@1" },
-                };
-              },
-            },
-          };
-        return {};
-      }
+      requireModule
     );
     const render = () => {
       cursor = 0;
