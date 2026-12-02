@@ -8,8 +8,10 @@ mod launch;
 mod launcher_config;
 mod partial;
 mod resource;
+mod startup;
 mod storage;
 mod tasks;
+mod tray;
 mod tray_popup;
 mod utils;
 
@@ -36,7 +38,6 @@ use utils::web::{build_api_client, build_no_redirect_client, build_ustbl_client}
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 use tauri::path::BaseDirectory;
 use tauri::Manager;
-use tauri::{Emitter, PhysicalPosition, PhysicalSize, Position, Size};
 
 static EXE_PATH: LazyLock<PathBuf> = LazyLock::new(|| std::env::current_exe().unwrap());
 
@@ -45,174 +46,10 @@ static EXE_DIR: LazyLock<PathBuf> = LazyLock::new(|| EXE_PATH.parent().unwrap().
 static IS_PORTABLE: LazyLock<bool> = LazyLock::new(|| is_portable().unwrap_or(false));
 
 static APP_DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
-static STARTUP_CORRUPT_FILES: LazyLock<Mutex<Vec<PathBuf>>> =
-  LazyLock::new(|| Mutex::new(Vec::new()));
 
-fn record_corrupt_backup(backup: Option<PathBuf>) {
-  if let Some(backup) = backup {
-    STARTUP_CORRUPT_FILES
-      .lock()
-      .unwrap_or_else(|poisoned| poisoned.into_inner())
-      .push(backup);
-  }
-}
-
-#[tauri::command]
-fn take_startup_corrupt_files() -> Vec<PathBuf> {
-  let mut issues = STARTUP_CORRUPT_FILES
-    .lock()
-    .unwrap_or_else(|poisoned| poisoned.into_inner());
-  std::mem::take(&mut *issues)
-}
-
-static STARTUP_WRITE_PROTECTED_FILES: LazyLock<Mutex<Vec<PathBuf>>> =
-  LazyLock::new(|| Mutex::new(Vec::new()));
-
-fn record_write_protection(path: PathBuf, protected: bool) {
-  if protected {
-    STARTUP_WRITE_PROTECTED_FILES
-      .lock()
-      .unwrap_or_else(|poisoned| poisoned.into_inner())
-      .push(path);
-  }
-}
-
-#[tauri::command]
-fn take_startup_write_protected_files() -> Vec<PathBuf> {
-  let mut files = STARTUP_WRITE_PROTECTED_FILES
-    .lock()
-    .unwrap_or_else(|poisoned| poisoned.into_inner());
-  std::mem::take(&mut *files)
-}
+pub(crate) use tray::{position_tray_popup, show_tray_popup};
 
 static EXITING_AFTER_PRESENCE_CLEAR: AtomicBool = AtomicBool::new(false);
-
-pub fn show_tray_popup(app: &tauri::AppHandle, view: &str, message: Option<String>) {
-  if let Some(window) = app.get_webview_window("tray_popup") {
-    position_tray_popup(app, &window, view);
-    let _ = window.set_skip_taskbar(true);
-    let _ = window.show();
-    let _ = window.set_focus();
-    let _ = window.emit(
-      "tray-popup-open",
-      serde_json::json!({ "view": view, "message": message }),
-    );
-  }
-}
-
-pub(crate) fn position_tray_popup(
-  app: &tauri::AppHandle,
-  window: &tauri::WebviewWindow,
-  view: &str,
-) {
-  if let Ok(Some(monitor)) = app.primary_monitor() {
-    let work_area = monitor.work_area();
-    let scale = monitor.scale_factor();
-    let popup_width = ((if view == "friends" { 360.0 } else { 268.0 }) * scale).ceil() as u32;
-    let popup_height_logical = match view {
-      "friends" => 560.0,
-      "notification" => 200.0,
-      _ => 300.0,
-    };
-    let requested_height = (popup_height_logical * scale).ceil() as u32;
-    let popup_height =
-      requested_height.min(work_area.size.height.saturating_sub((24.0 * scale) as u32));
-    let x = work_area.position.x + work_area.size.width as i32
-      - popup_width as i32
-      - (12.0 * scale) as i32;
-    let y = work_area.position.y + work_area.size.height as i32
-      - popup_height as i32
-      - (12.0 * scale) as i32;
-    let _ = window.set_size(Size::Physical(PhysicalSize::new(popup_width, popup_height)));
-    let _ = window.set_position(Position::Physical(PhysicalPosition::new(x, y)));
-  }
-}
-
-struct StartupInvokeGate<T> {
-  ready: bool,
-  pending: Vec<T>,
-}
-
-impl<T> StartupInvokeGate<T> {
-  fn submit(&mut self, item: T) -> Option<T> {
-    if self.ready {
-      Some(item)
-    } else {
-      self.pending.push(item);
-      None
-    }
-  }
-
-  fn release(&mut self) -> Vec<T> {
-    self.ready = true;
-    std::mem::take(&mut self.pending)
-  }
-}
-
-static STARTUP_COMMAND_HANDLER: OnceLock<std::sync::Arc<tauri::ipc::InvokeHandler<tauri::Wry>>> =
-  OnceLock::new();
-
-static STARTUP_INVOKE_GATE: Mutex<StartupInvokeGate<tauri::ipc::Invoke<tauri::Wry>>> =
-  Mutex::new(StartupInvokeGate {
-    ready: false,
-    pending: Vec::new(),
-  });
-
-/// Let the real frontend load during setup, but keep application commands in
-/// arrival order until all managed state exists. Plugin/core window commands
-/// do not pass through this application handler and retain their old behavior.
-fn startup_invoke_handler(
-  invoke: tauri::ipc::Invoke<tauri::Wry>,
-  handler: &tauri::ipc::InvokeHandler<tauri::Wry>,
-) -> bool {
-  let immediate = STARTUP_INVOKE_GATE
-    .lock()
-    .unwrap_or_else(|poisoned| poisoned.into_inner())
-    .submit(invoke);
-  match immediate {
-    Some(invoke) => handler(invoke),
-    None => true,
-  }
-}
-
-fn gate_startup_handler<F>(
-  handler: F,
-) -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static
-where
-  F: Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static,
-{
-  let handler: std::sync::Arc<tauri::ipc::InvokeHandler<tauri::Wry>> = std::sync::Arc::new(handler);
-  let _ = STARTUP_COMMAND_HANDLER.set(handler.clone());
-  move |invoke| startup_invoke_handler(invoke, handler.as_ref())
-}
-
-fn release_startup_invokes() {
-  let pending = STARTUP_INVOKE_GATE
-    .lock()
-    .unwrap_or_else(|poisoned| poisoned.into_inner())
-    .release();
-  let Some(handler) = STARTUP_COMMAND_HANDLER.get() else {
-    debug_assert!(pending.is_empty());
-    return;
-  };
-  for invoke in pending {
-    handler(invoke);
-  }
-}
-
-fn prepare_tray_popup(app: &tauri::App) {
-  if let Some(tray_popup) = app.get_webview_window("tray_popup") {
-    let _ = tray_popup.set_skip_taskbar(true);
-    let app_handle = app.handle().clone();
-    tray_popup.on_window_event(move |event| {
-      if matches!(event, tauri::WindowEvent::Focused(false)) {
-        if let Some(window) = app_handle.get_webview_window("tray_popup") {
-          let _ = window.hide();
-        }
-      }
-    });
-  }
-}
 
 pub async fn run() -> i32 {
   tauri::Builder::default()
@@ -242,7 +79,7 @@ pub async fn run() -> i32 {
         )
         .build(),
     )
-    .invoke_handler(gate_startup_handler(tauri::generate_handler![
+    .invoke_handler(startup::gate_startup_handler(tauri::generate_handler![
       launcher_config::commands::retrieve_launcher_config,
       launcher_config::commands::update_launcher_config,
       launcher_config::commands::restore_launcher_config,
@@ -419,8 +256,8 @@ pub async fn run() -> i32 {
       tasks::commands::resume_progressive_task_group,
       tasks::commands::delete_progressive_task_group,
       utils::commands::retrieve_memory_info,
-      take_startup_corrupt_files,
-      take_startup_write_protected_files,
+      startup::take_startup_corrupt_files,
+      startup::take_startup_write_protected_files,
       utils::commands::extract_filename,
       utils::commands::delete_file,
       utils::commands::open_directory,
@@ -443,8 +280,8 @@ pub async fn run() -> i32 {
       // Also extract assets in `setup_with_app()` if the application is portable
       let config_path = <LauncherConfig as Storage>::file_path();
       let recovered = recover_json(&config_path);
-      record_corrupt_backup(recovered.corrupt_backup);
-      record_write_protection(config_path, recovered.write_protected);
+      startup::record_corrupt_backup(recovered.corrupt_backup);
+      startup::record_write_protection(config_path, recovered.write_protected);
       let mut launcher_config: LauncherConfig = recovered.value;
       launcher_config.setup_with_app(app.handle()).unwrap();
       if let Err(error) = launcher_config.save() {
@@ -464,8 +301,8 @@ pub async fn run() -> i32 {
       ));
       let account_path = <AccountInfo as Storage>::file_path();
       let recovered = recover_json(&account_path);
-      record_corrupt_backup(recovered.corrupt_backup);
-      record_write_protection(account_path, recovered.write_protected);
+      startup::record_corrupt_backup(recovered.corrupt_backup);
+      startup::record_write_protection(account_path, recovered.write_protected);
       let account_info: AccountInfo = recovered.value;
       app.manage(Mutex::new(account_info.clone()));
 
@@ -513,8 +350,8 @@ pub async fn run() -> i32 {
       let local_ygg_server = YggdrasilServer::new();
       app.manage(Mutex::new(local_ygg_server.clone()));
 
-      release_startup_invokes();
-      prepare_tray_popup(app);
+      startup::release_startup_invokes();
+      tray::prepare_tray_popup(app);
 
       tauri::async_runtime::spawn(async move {
         local_ygg_server.run().await.unwrap_or_default();
@@ -589,36 +426,7 @@ pub async fn run() -> i32 {
         });
       }
 
-      // On platforms other than macOS, set the menu to empty to hide the default menu.
-      // On macOS, some shortcuts depend on default menu: https://github.com/tauri-apps/tauri/issues/12458
-      #[cfg(not(target_os = "macos"))]
-      {
-        use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
-        let mut tray = TrayIconBuilder::with_id("main").tooltip("USTBL");
-        if let Some(icon) = app.default_window_icon().cloned() {
-          tray = tray.icon(icon);
-        }
-        tray
-          .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
-              button: MouseButton::Left,
-              ..
-            } = event
-            {
-              if let Some(window) = tray.app_handle().get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.set_focus();
-              }
-            } else if let TrayIconEvent::Click {
-              button: MouseButton::Right,
-              ..
-            } = event
-            {
-              show_tray_popup(tray.app_handle(), "menu", None);
-            }
-          })
-          .build(app)?;
-      }
+      tray::build_tray_icon(app)?;
 
       // Registering the deep links at runtime on Linux and Windows
       // ref: https://v2.tauri.app/plugin/deep-linking/#registering-desktop-deep-links-at-runtime
@@ -677,31 +485,4 @@ pub async fn run() -> i32 {
       tauri::RunEvent::Exit => log::info!("Launcher exited normally."),
       _ => {}
     })
-}
-
-#[cfg(test)]
-mod startup_invoke_tests {
-  use super::StartupInvokeGate;
-
-  #[test]
-  fn commands_wait_and_release_in_arrival_order() {
-    let mut gate = StartupInvokeGate {
-      ready: false,
-      pending: Vec::new(),
-    };
-    assert_eq!(gate.submit("first"), None);
-    assert_eq!(gate.submit("second"), None);
-    assert_eq!(gate.release(), vec!["first", "second"]);
-    assert_eq!(gate.submit("third"), Some("third"));
-  }
-
-  #[test]
-  fn release_is_idempotent_and_does_not_replay_old_commands() {
-    let mut gate = StartupInvokeGate {
-      ready: false,
-      pending: vec!["command"],
-    };
-    assert_eq!(gate.release(), vec!["command"]);
-    assert!(gate.release().is_empty());
-  }
 }
