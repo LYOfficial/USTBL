@@ -101,13 +101,24 @@ test("the publish tree, update preview and local changes all use the shared filt
   for (const file of [
     "src/features/modpack-publish/publish-file-tree.tsx",
     "src/features/modpack-update/update-modpack-modal.tsx",
-    "src/features/modpack-changes/modpack-local-changes-modal.tsx",
   ]) {
     const source = read(file);
     assert.match(source, /@\/features\/modpack-changes\/file-panel/, file);
     assert.match(source, /<FilePanelToolbar/, file);
     assert.match(source, /@\/utils\/fuzzy-filter/, file);
   }
+  const { source: localChanges } = locate(
+    "const ModpackLocalChangesModal:",
+    "frontend"
+  );
+  assert.match(localChanges, /@\/features\/modpack-changes\/file-panel/);
+  assert.match(localChanges, /<FilePanelToolbar/);
+  assert.match(localChanges, /useChangeFilters\(detail\)/);
+  const { source: localChangeFilters } = locate(
+    "function useChangeFilters(",
+    "frontend"
+  );
+  assert.match(localChangeFilters, /@\/utils\/fuzzy-filter/);
   assert.match(
     read("src/features/modpack-publish/publish-file-tree.tsx"),
     /filterTreeByQuery\(markedNodes, shownQuery\)/

@@ -21,13 +21,7 @@ import {
   VStack,
   useDisclosure,
 } from "@chakra-ui/react";
-import {
-  useCallback,
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LuChevronDown, LuChevronRight } from "react-icons/lu";
 import TreeView, { TreeCommand } from "@/components/common/tree/tree-view";
@@ -36,49 +30,28 @@ import { useLauncherConfig } from "@/contexts/config";
 import { useGlobalData } from "@/contexts/global-data";
 import { useSharedModals } from "@/contexts/shared-modal";
 import { useToast } from "@/contexts/toast";
-import { diffReasonKey } from "@/features/modpack-changes/diff-reason";
-import {
-  DiffFile,
-  DiffHunks,
-  regionHunk,
-} from "@/features/modpack-changes/diff-view";
 import {
   ChangeFilterButton,
-  ChangeTag,
   FilePanelEmpty,
   FilePanelToolbar,
   RecursiveToggle,
 } from "@/features/modpack-changes/file-panel";
+import { IgnoredChangeEntry } from "@/features/modpack-changes/ignored-change-entry";
+import { LocalChangeEntry } from "@/features/modpack-changes/local-change-entry";
 import {
   CLASS_ORDER,
-  ChangeFilter,
   OPEN_LIMIT,
   buildChangeTree,
-  countByClass,
   expandedDepth,
-  filterEntries,
-  isRuleDeleted,
-  revealPath,
-  sortEntriesByDiff,
   sortIgnoredByDiff,
-  splitByGroup,
 } from "@/features/modpack-changes/modpack-change-detail";
-import {
-  ModpackChangeDetail,
-  ModpackChangeDetailEntry,
-  ModpackIgnoredItem,
-} from "@/models/modpack-update";
-import { InvokeResponse } from "@/models/response";
+import { useChangeDetail } from "@/features/modpack-changes/use-change-detail";
+import { useChangeFilters } from "@/features/modpack-changes/use-change-filters";
+import { useChangeIgnores } from "@/features/modpack-changes/use-change-ignores";
+import { ModpackChangeDetailEntry } from "@/models/modpack-update";
 import { VustbAccount, isVustbManager } from "@/models/vustb";
 import { AccountService } from "@/services/account";
-import { ModpackUpdateService } from "@/services/modpack-update";
-import {
-  AUTO_EXPAND_LIMIT,
-  createPathMatcher,
-  isQueryActive,
-} from "@/utils/fuzzy-filter";
 import { toTreeNodes } from "@/utils/path-tree";
-import { formatByteSize } from "@/utils/string";
 
 interface ModpackLocalChangesModalProps extends Omit<ModalProps, "children"> {
   instanceId: string;
@@ -139,42 +112,12 @@ const ModpackLocalChangesModal: React.FC<ModpackLocalChangesModalProps> = ({
   const { modpackChecks, checkModpackUpdate, getInstanceList } =
     useGlobalData();
 
-  const [detail, setDetail] = useState<ModpackChangeDetail | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [ignored, setIgnored] = useState<ModpackIgnoredItem[]>([]);
-  const [filter, setFilter] = useState<ChangeFilter | null>(null);
-  const [query, setQuery] = useState("");
-  const [busy, setBusy] = useState(false);
   const [vustbAccount, setVustbAccount] = useState<VustbAccount | null>(null);
 
-  const load = useCallback(
-    async (keepShown = false) => {
-      if (!keepShown) {
-        setDetail(null);
-        setFailed(false);
-      }
-      const [response, ignores] = await Promise.all([
-        ModpackUpdateService.listModpackChangeDetail(instanceId),
-        ModpackUpdateService.listModpackIgnores(instanceId),
-      ]);
-      if (response.status === "success") {
-        setDetail(response.data);
-      } else {
-        toast({
-          title: response.message,
-          description: response.details,
-          status: "error",
-        });
-        if (!keepShown) setFailed(true);
-      }
-      if (ignores.status === "success") setIgnored(ignores.data);
-    },
-    [instanceId, toast]
+  const { detail, failed, ignored, load, revealFile } = useChangeDetail(
+    instanceId,
+    toast
   );
-
-  useEffect(() => {
-    load();
-  }, [load]);
 
   useEffect(() => {
     AccountService.retrieveVustbAccount().then((response) => {
@@ -187,73 +130,21 @@ const ModpackLocalChangesModal: React.FC<ModpackLocalChangesModalProps> = ({
     checkModpackUpdate(instanceId, true);
   }, [instanceId, checkModpackUpdate]);
 
-  const revealFile = useCallback(
-    async (path: string) => {
-      const response = await ModpackUpdateService.revealModpackConflictFile(
-        instanceId,
-        path
-      );
-      if (response.status !== "success") {
-        toast({
-          title: response.message,
-          description: response.details,
-          status: "error",
-        });
-      }
-    },
-    [instanceId, toast]
-  );
-
-  /** Run an ignore or undo, then show the lists as they are now. */
-  const changeIgnores = useCallback(
-    async (action: () => Promise<InvokeResponse<null>>) => {
-      setBusy(true);
-      const response = await action();
-      if (response.status !== "success") {
-        toast({
-          title: response.message,
-          description: response.details,
-          status: "error",
-        });
-      }
-      await load(true);
-      // The ledger's count excludes ignored parts.
-      checkModpackUpdate(instanceId, true);
-      setBusy(false);
-    },
-    [instanceId, load, toast, checkModpackUpdate]
-  );
-
-  const entries = useMemo(() => detail?.entries ?? [], [detail]);
-  const groups = useMemo(() => splitByGroup(entries), [entries]);
-  // The counts and the filter cover the body only.
-  const counts = useMemo(() => countByClass(groups.main), [groups.main]);
-  // The list follows the filter one render behind, so typing and clicks stay quick.
-  const shownFilter = useDeferredValue(filter);
-  const shownQuery = useDeferredValue(query);
-  const queryActive = isQueryActive(shownQuery);
-  const matchesPath = useMemo(
-    () => createPathMatcher(shownQuery),
-    [shownQuery]
-  );
-  const shownMain = useMemo(
-    () =>
-      filterEntries(groups.main, shownFilter).filter((entry) =>
-        matchesPath(entry.path)
-      ),
-    [groups.main, shownFilter, matchesPath]
-  );
-  const shownWillDelete = useMemo(
-    () =>
-      sortEntriesByDiff(
-        groups.willDelete.filter((entry) => matchesPath(entry.path))
-      ),
-    [groups.willDelete, matchesPath]
-  );
+  const ignores = useChangeIgnores(instanceId, load, toast, checkModpackUpdate);
+  const {
+    entries,
+    groups,
+    counts,
+    filter,
+    setFilter,
+    query,
+    setQuery,
+    queryActive,
+    shownMain,
+    shownWillDelete,
+    expandAll,
+  } = useChangeFilters(detail);
   const sortedIgnored = useMemo(() => sortIgnoredByDiff(ignored), [ignored]);
-  // Hits open their parents without touching the remembered expansion, so
-  // clearing the query brings back what the user had open.
-  const expandAll = queryActive && shownMain.length <= AUTO_EXPAND_LIMIT;
   // TreeView resets its expansion whenever `nodes` changes identity.
   const tree = useMemo(
     () =>
@@ -301,270 +192,24 @@ const ModpackLocalChangesModal: React.FC<ModpackLocalChangesModalProps> = ({
     openSharedModal("publish-modpack", { instanceId, instanceName });
   };
 
-  const ignoreFileButton = (entry: ModpackChangeDetailEntry) => {
-    const added = entry.class === "added";
-    const baseSha1 = entry.baseline?.sha1;
-    return (
-      <Tooltip
-        label={hoverText(
-          added
-            ? "ModpackLocalChangesModal.ignore.addedHint"
-            : "ModpackLocalChangesModal.ignore.fileHint"
-        )}
-      >
-        <Button
-          size="xs"
-          variant="ghost"
-          isDisabled={busy || (!added && !baseSha1)}
-          onClick={() =>
-            changeIgnores(() =>
-              added
-                ? ModpackUpdateService.ignoreModpackAddedFile(
-                    instanceId,
-                    entry.path
-                  )
-                : ModpackUpdateService.ignoreModpackLocalChange(
-                    instanceId,
-                    entry.path,
-                    baseSha1 ?? ""
-                  )
-            )
-          }
-        >
-          {t(
-            added
-              ? "ModpackLocalChangesModal.ignore.added"
-              : "ModpackLocalChangesModal.ignore.file"
-          )}
-        </Button>
-      </Tooltip>
-    );
-  };
-
-  const renderDiff = (entry: ModpackChangeDetailEntry) => {
-    const note = (text: string) => (
-      <Text fontSize="xs" className="secondary-text" px={3} py={2}>
-        {text}
-      </Text>
-    );
-    switch (entry.class) {
-      case "modified":
-        if (entry.hunks && entry.hunks.length > 0) {
-          const baseSha1 = entry.baseline?.sha1;
-          return (
-            <DiffHunks
-              hunks={entry.hunks}
-              renderEditAction={(edit) => (
-                <Tooltip
-                  label={hoverText("ModpackLocalChangesModal.ignore.spotHint")}
-                >
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    isDisabled={busy || !baseSha1}
-                    onClick={() =>
-                      changeIgnores(() =>
-                        ModpackUpdateService.ignoreModpackLocalChange(
-                          instanceId,
-                          entry.path,
-                          baseSha1 ?? "",
-                          { start: edit.start, end: edit.end }
-                        )
-                      )
-                    }
-                  >
-                    {t("ModpackLocalChangesModal.ignore.spot")}
-                  </Button>
-                </Tooltip>
-              )}
-            />
-          );
-        }
-        return note(
-          t(
-            diffReasonKey(entry.noDiff ?? "notTextType") ??
-              `ModpackLocalChangesModal.noDiff.${entry.noDiff}`
-          )
-        );
-      default:
-        return null;
-    }
-  };
-
-  const renderBody = (entry: ModpackChangeDetailEntry) => (
-    <>
-      {/* What the next update does with this entry. */}
-      {!isRuleDeleted(entry) && (
-        <Text fontSize="xs" className="secondary-text" px={3} py={2}>
-          {t(`ModpackLocalChangesModal.next.${entry.class}`)}
-          {entry.size !== undefined &&
-            entry.class === "added" &&
-            ` (${formatByteSize(entry.size)})`}
-        </Text>
-      )}
-      {renderDiff(entry)}
-    </>
-  );
-
   const renderEntry = (
     entry: ModpackChangeDetailEntry,
     label: string,
     withIgnore = true
-  ) => {
-    const reveal = revealPath(entry);
-    const labelClass: ChangeFilter =
-      entry.class === "modified"
-        ? "modified"
-        : entry.class === "toggled"
-          ? entry.disabled
-            ? "disable"
-            : "enable"
-          : entry.class === "addedExcluded"
-            ? "added"
-            : entry.class;
-    return (
-      <Box>
-        <DiffFile
-          path={label}
-          hunks={entry.hunks}
-          open={cardOpen(entry.path)}
-          onOpenChange={(open) =>
-            setOpenCards((prev) => new Map(prev).set(entry.path, open))
-          }
-          tags={
-            <>
-              <ChangeTag visual={labelClass} />
-              {entry.class === "modified" && entry.toggled && (
-                <ChangeTag visual={entry.disabled ? "disable" : "enable"} />
-              )}
-              {entry.disabled && !entry.toggled && (
-                <Badge flexShrink={0}>
-                  {t("ModpackLocalChangesModal.disabled")}
-                </Badge>
-              )}
-            </>
-          }
-          actions={
-            <>
-              {reveal && (
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => revealFile(reveal)}
-                >
-                  {t("UpdateModpackModal.choice.revealFile")}
-                </Button>
-              )}
-              {withIgnore && ignoreFileButton(entry)}
-            </>
-          }
-        >
-          {renderBody(entry)}
-        </DiffFile>
-      </Box>
-    );
-  };
-
-  const renderIgnored = (item: ModpackIgnoredItem) => (
-    <DiffFile
-      key={item.path}
-      path={item.path}
-      defaultOpen={false}
-      tags={
-        <Badge flexShrink={0}>
-          {item.added
-            ? t("ModpackLocalChangesModal.ignored.addedFile")
-            : item.whole
-              ? t("ModpackLocalChangesModal.ignored.wholeFile")
-              : t("ModpackLocalChangesModal.ignored.spots", {
-                  count: item.regions.length,
-                })}
-        </Badge>
+  ) => (
+    <LocalChangeEntry
+      entry={entry}
+      label={label}
+      withIgnore={withIgnore}
+      open={cardOpen(entry.path)}
+      onOpenChange={(open) =>
+        setOpenCards((prev) => new Map(prev).set(entry.path, open))
       }
-      actions={
-        <Tooltip label={hoverText("ModpackLocalChangesModal.ignored.undoHint")}>
-          <Button
-            size="xs"
-            variant="ghost"
-            isDisabled={busy}
-            onClick={() =>
-              changeIgnores(() =>
-                ModpackUpdateService.unignoreModpackLocalChange(
-                  instanceId,
-                  item.path
-                )
-              )
-            }
-          >
-            {t(
-              item.added
-                ? "ModpackLocalChangesModal.ignored.undo"
-                : "ModpackLocalChangesModal.ignored.undoAll"
-            )}
-          </Button>
-        </Tooltip>
-      }
-    >
-      <Text fontSize="xs" className="secondary-text" px={3} py={2}>
-        {t(
-          item.added
-            ? "ModpackLocalChangesModal.ignored.next.added"
-            : item.whole
-              ? "ModpackLocalChangesModal.ignored.next.whole"
-              : "ModpackLocalChangesModal.ignored.next.spots",
-          { count: item.regions.length }
-        )}
-      </Text>
-      {!item.whole && item.regions.length > 0 && (
-        <VStack align="stretch" spacing={0}>
-          {item.regions.map((region, index) => (
-            <Box
-              key={`${region.start}-${region.end}`}
-              borderTopWidth={index > 0 ? "1px" : 0}
-            >
-              <HStack justify="space-between" px={3} py={1.5} spacing={2}>
-                <Text fontSize="xs" className="secondary-text">
-                  {t("ModpackLocalChangesModal.ignored.lines", {
-                    from: region.start + 1,
-                    to: Math.max(region.end, region.start + 1),
-                  })}
-                </Text>
-                <Tooltip
-                  label={hoverText("ModpackLocalChangesModal.ignored.undoHint")}
-                >
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    isDisabled={busy}
-                    onClick={() =>
-                      changeIgnores(() =>
-                        ModpackUpdateService.unignoreModpackLocalChange(
-                          instanceId,
-                          item.path,
-                          { start: region.start, end: region.end }
-                        )
-                      )
-                    }
-                  >
-                    {t("ModpackLocalChangesModal.ignored.undo")}
-                  </Button>
-                </Tooltip>
-              </HStack>
-              <DiffHunks
-                hideHunkHeaders
-                hunks={[
-                  regionHunk(
-                    region.start + 1,
-                    region.baseLines,
-                    region.localLines
-                  ),
-                ]}
-              />
-            </Box>
-          ))}
-        </VStack>
-      )}
-    </DiffFile>
+      revealFile={revealFile}
+      ignores={ignores}
+      hoverText={hoverText}
+      t={t}
+    />
   );
 
   return (
@@ -710,7 +355,15 @@ const ModpackLocalChangesModal: React.FC<ModpackLocalChangesModalProps> = ({
                           "ModpackLocalChangesModal.ignored.description"
                         )}
                       >
-                        {sortedIgnored.map(renderIgnored)}
+                        {sortedIgnored.map((item) => (
+                          <IgnoredChangeEntry
+                            key={item.path}
+                            item={item}
+                            ignores={ignores}
+                            hoverText={hoverText}
+                            t={t}
+                          />
+                        ))}
                       </ChangeGroup>
                     </Box>
                   )}
