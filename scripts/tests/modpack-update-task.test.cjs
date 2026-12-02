@@ -4,6 +4,7 @@ const path = require("node:path");
 const test = require("node:test");
 const ts = require("typescript");
 const { allSources, block, locate, rustFn } = require("./helpers/source.cjs");
+const { loadTaskContext } = require("./helpers/task-context.cjs");
 
 function load(file, requireModule = () => ({})) {
   const module = { exports: {} };
@@ -207,7 +208,7 @@ test("global task context receives results with no update modal mounted", () => 
       ];
     },
   };
-  const context = load("src/contexts/task.tsx", (name) => {
+  const context = loadTaskContext(load, (name) => {
     if (name === "react") return { ...react, default: react };
     if (name === "next/router")
       return { useRouter: () => ({ push: (route) => routes.push(route) }) };

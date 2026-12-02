@@ -164,7 +164,8 @@ test("the update flow notes labels, suggests after success and queues behind the
     read("src/features/modpack-update/modpack-update-task.ts"),
     /suggestRename\?\.\(/
   );
-  assert.match(read("src/contexts/task.tsx"), /enqueueSuggestionModal/);
+  const { source } = locate("export function useUpdateResults", "frontend");
+  assert.match(source, /enqueueSuggestionModal\(/);
   assert.match(
     read("src/hooks/memory-suggestion.ts"),
     /enqueueSuggestionModal/
