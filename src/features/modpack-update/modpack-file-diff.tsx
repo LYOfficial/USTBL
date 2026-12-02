@@ -3,10 +3,10 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LuFileDiff } from "react-icons/lu";
 import { BeatLoader } from "react-spinners";
-import { DiffHunks } from "@/components/common/diff-view";
+import { diffReasonKey } from "@/features/modpack-changes/diff-reason";
+import { DiffHunks } from "@/features/modpack-changes/diff-view";
 import { ModpackFileDiff } from "@/models/modpack-update";
 import { ModpackUpdateService } from "@/services/modpack-update";
-import { diffReasonKey } from "@/utils/diff-reason";
 
 /** Which note replaces the diff, if the result has nothing to draw. */
 export const fileDiffNotice = (

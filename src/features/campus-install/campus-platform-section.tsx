@@ -13,11 +13,15 @@ import { BeatLoader } from "react-spinners";
 import { CommonIconButton } from "@/components/common/common-icon-button";
 import Empty from "@/components/common/empty";
 import { OptionItemGroup } from "@/components/common/option-item";
-import InstallCampusModpackModal from "@/components/modals/install-campus-modpack-modal";
 import { useLauncherConfig } from "@/contexts/config";
 import { useSharedModals } from "@/contexts/shared-modal";
 import { useToast } from "@/contexts/toast";
 import { OtherResourceSource } from "@/enums/resource";
+import InstallCampusModpackModal from "@/features/campus-install/install-campus-modpack-modal";
+import {
+  campusProjectRefs,
+  findInstancesOfLine,
+} from "@/features/modpack-ledger/modpack-ledger";
 import {
   CampusModpackLine,
   CampusModpackProject,
@@ -28,7 +32,6 @@ import { InstanceSummary } from "@/models/instance/misc";
 import { VustbAccount, isVustbAdmin } from "@/models/vustb";
 import { AccountService } from "@/services/account";
 import { CampusModpackService } from "@/services/campus-modpack";
-import { campusProjectRefs, findInstancesOfLine } from "@/utils/modpack-ledger";
 
 type CampusSelection = {
   project: CampusModpackProject;

@@ -5,13 +5,13 @@ import { OptionItemGroup } from "@/components/common/option-item";
 import { useGlobalData } from "@/contexts/global-data";
 import { useTaskContext } from "@/contexts/task";
 import { useToast } from "@/contexts/toast";
-import { InvokeResponse } from "@/models/response";
-import { CampusModpackService } from "@/services/campus-modpack";
 import {
   campusInstallProgressView,
   localizeCampusInstallError,
   visibleCampusInstalls,
-} from "@/utils/campus-install-task";
+} from "@/features/campus-install/campus-install-task";
+import { InvokeResponse } from "@/models/response";
+import { CampusModpackService } from "@/services/campus-modpack";
 import { formatByteSize } from "@/utils/string";
 
 export const UnfinishedInstalls: React.FC = () => {

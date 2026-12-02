@@ -16,6 +16,14 @@ import { useToast } from "@/contexts/toast";
 import { OtherResourceType } from "@/enums/resource";
 import { InstanceError } from "@/enums/service-error";
 import {
+  localizeCampusInstallError,
+  removeCampusInstallGroups,
+} from "@/features/campus-install/campus-install-task";
+import {
+  finishModpackUpdate,
+  localizeModpackUpdateError,
+} from "@/features/modpack-update/modpack-update-task";
+import {
   CampusInstallProgress,
   CampusUnfinishedInstall,
   CampusUnfinishedPublish,
@@ -36,17 +44,9 @@ import { ConfigService } from "@/services/config";
 import { InstanceService } from "@/services/instance";
 import { ModpackUpdateService } from "@/services/modpack-update";
 import { TaskService } from "@/services/task";
-import {
-  localizeCampusInstallError,
-  removeCampusInstallGroups,
-} from "@/utils/campus-install-task";
 import { localizeFileError } from "@/utils/file-error";
 import { takeLoaderCompletions } from "@/utils/loader-completion";
 import { enqueueSuggestionModal } from "@/utils/modal-queue";
-import {
-  finishModpackUpdate,
-  localizeModpackUpdateError,
-} from "@/utils/modpack-update-task";
 import { takeRenameSuggestion } from "@/utils/rename-suggestion";
 import {
   applyGroupEvent,

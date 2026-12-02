@@ -16,19 +16,19 @@ import React, {
 } from "react";
 import { LuChevronDown, LuChevronRight } from "react-icons/lu";
 import {
-  ModpackDiffEdit,
-  ModpackDiffHunk,
-  ModpackDiffLine,
-  ModpackDiffLineKind,
-} from "@/models/modpack-update";
-import {
   DIFF_ROW_HEIGHT,
   DIFF_VIEWPORT_HEIGHT,
   diffRowCount,
   diffVisibleRange,
   shouldVirtualizeDiff,
   textColumns,
-} from "@/utils/diff-virtual";
+} from "@/features/modpack-changes/diff-virtual";
+import {
+  ModpackDiffEdit,
+  ModpackDiffHunk,
+  ModpackDiffLine,
+  ModpackDiffLineKind,
+} from "@/models/modpack-update";
 
 const MONO =
   "ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace";

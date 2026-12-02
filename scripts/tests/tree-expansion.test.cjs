@@ -22,7 +22,7 @@ function load(file) {
 }
 
 const { applyBulkExpansion, applyExpansionRequest, syncExpandedState } = load(
-  "src/utils/tree-expansion.ts"
+  "src/components/common/tree/tree-expansion.ts"
 );
 
 const tree = (ids) =>

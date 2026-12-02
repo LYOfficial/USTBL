@@ -1,11 +1,11 @@
 // Pure logic behind the local-changes dialog (plan 《整合包本地改动明细》§11.2):
 // what the body lists, the counts and filter over it, and the directory tree.
+import { DiffRank, sortByRank } from "@/features/modpack-changes/diff-rank";
 import {
   ModpackChangeClass,
   ModpackChangeDetailEntry,
   ModpackIgnoredItem,
 } from "@/models/modpack-update";
-import { DiffRank, sortByRank } from "@/utils/diff-rank";
 import {
   compareDirsFirst,
   compareNames,

@@ -30,23 +30,23 @@ function load(file, requireModule = () => ({})) {
   return module.exports;
 }
 
-const choices = load("src/utils/modpack-update-choices.ts");
+const choices = load("src/features/modpack-update/modpack-update-choices.ts");
 const fileError = load("src/utils/file-error.ts");
 const fuzzyFilter = load("src/utils/fuzzy-filter.ts");
-const diffRank = load("src/utils/diff-rank.ts");
+const diffRank = load("src/features/modpack-changes/diff-rank.ts");
 const pathTree = load("src/utils/path-tree.ts");
-const updateOrder = load("src/utils/modpack-update-order.ts", (name) =>
-  name === "@/utils/diff-rank"
+const updateOrder = load("src/features/modpack-update/modpack-update-order.ts", (name) =>
+  name === "@/features/modpack-changes/diff-rank"
     ? diffRank
     : name === "@/utils/path-tree"
       ? pathTree
       : {}
 );
-const stages = load("src/utils/campus-install-task.ts", (name) =>
+const stages = load("src/features/campus-install/campus-install-task.ts", (name) =>
   name === "@/utils/file-error" ? fileError : {}
 );
 const renameSuggestion = load("src/utils/rename-suggestion.ts");
-const update = load("src/utils/modpack-update-task.ts", (name) =>
+const update = load("src/features/modpack-update/modpack-update-task.ts", (name) =>
   name.endsWith("modpack-update-choices")
     ? choices
     : name === "@/utils/file-error"
@@ -235,7 +235,7 @@ test("global task context receives results with no update modal mounted", () => 
           ModpackInstallInterrupted: "MODPACK_INSTALL_INTERRUPTED",
         },
       };
-    if (name === "@/utils/modpack-update-task") return update;
+    if (name === "@/features/modpack-update/modpack-update-task") return update;
     if (name === "@/utils/rename-suggestion") return renameSuggestion;
     if (name === "@/utils/file-error") return fileError;
     if (name === "@/services/modpack-update")
@@ -416,7 +416,7 @@ test("reopened dialog restores a failed plan's choices, submits once and closes 
       toLabel: "next",
     };
     const modal = load(
-      "src/components/modals/update-modpack-modal.tsx",
+      "src/features/modpack-update/update-modpack-modal.tsx",
       (name) => {
         if (name === "react") return react;
         if (name === "react-i18next")
@@ -436,9 +436,9 @@ test("reopened dialog restores a failed plan's choices, submits once and closes 
               checkModpackUpdate: async () => ({ status: "available" }),
             }),
           };
-        if (name === "@/utils/modpack-update-choices") return choices;
+        if (name === "@/features/modpack-update/modpack-update-choices") return choices;
         if (name === "@/utils/fuzzy-filter") return fuzzyFilter;
-        if (name === "@/utils/modpack-update-order") return updateOrder;
+        if (name === "@/features/modpack-update/modpack-update-order") return updateOrder;
         if (name === "@/utils/rename-suggestion") return renameSuggestion;
         if (name === "@/enums/service-error") return { InstanceError: {} };
         if (name === "@/services/modpack-update")

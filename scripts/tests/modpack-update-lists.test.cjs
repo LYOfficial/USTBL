@@ -20,15 +20,15 @@ function load(file, requireModule) {
   return module.exports;
 }
 
-const choiceUtils = load("src/utils/modpack-update-choices.ts", () => ({}));
-const lists = load("src/components/modpack-update-lists.tsx", (name) =>
+const choiceUtils = load("src/features/modpack-update/modpack-update-choices.ts", () => ({}));
+const lists = load("src/features/modpack-update/modpack-update-lists.tsx", (name) =>
   name === "react"
     ? {
         memo: (component) => component,
         useMemo: (fn) => fn(),
         useState: () => [],
       }
-    : name === "@/utils/modpack-update-choices"
+    : name === "@/features/modpack-update/modpack-update-choices"
       ? choiceUtils
       : {}
 );
@@ -100,13 +100,13 @@ test("a conflict re-renders only for its own answers", () => {
 });
 
 test("collapsed diff files do not keep their diff mounted", () => {
-  const diff = read("src/components/common/diff-view.tsx");
+  const diff = read("src/features/modpack-changes/diff-view.tsx");
   assert.match(diff, /<Collapse[^>]*unmountOnExit/);
   assert.match(diff, /export const DiffHunks = React\.memo\(/);
 });
 
 test("the update dialog hands conflicts to memoized items with stable callbacks", () => {
-  const modal = read("src/components/modals/update-modpack-modal.tsx");
+  const modal = read("src/features/modpack-update/update-modpack-modal.tsx");
   assert.match(modal, /<ConflictItem[^>]*onChoose=\{chooseOne\}/s);
   assert.match(
     modal,
@@ -122,7 +122,7 @@ test("the update dialog hands conflicts to memoized items with stable callbacks"
 });
 
 test("a conflict without text blocks is one row, not a collapsible card", () => {
-  const source = read("src/components/modpack-update-lists.tsx");
+  const source = read("src/features/modpack-update/modpack-update-lists.tsx");
   const item = block(source, "export const ConflictItem", "(");
   const wholeFile = block(item, "if (conflict.hunks.length === 0)");
   assert.match(wholeFile, /return \(/);
@@ -131,14 +131,14 @@ test("a conflict without text blocks is one row, not a collapsible card", () => 
 });
 
 test("the file-level answer sets every block and shows none when they differ", () => {
-  const source = read("src/components/modpack-update-lists.tsx");
+  const source = read("src/features/modpack-update/modpack-update-lists.tsx");
   assert.match(source, /onPick=\{\(option\) => onChooseMany\(keys, option\)\}/);
   assert.match(
     source,
     /const keys = conflict\.hunks\.map\(\(_, index\) => hunkKey/
   );
   assert.match(source, /\? first\s*: null/);
-  const modal = read("src/components/modals/update-modpack-modal.tsx");
+  const modal = read("src/features/modpack-update/update-modpack-modal.tsx");
   const chooseMany = block(
     locate("const chooseMany =", "frontend").source,
     "const chooseMany =",
@@ -149,18 +149,18 @@ test("the file-level answer sets every block and shows none when they differ", (
 });
 
 test("the dialog can expand and collapse every conflict card", () => {
-  const modal = read("src/components/modals/update-modpack-modal.tsx");
+  const modal = read("src/features/modpack-update/update-modpack-modal.tsx");
   // The shared toolbar draws the two icon buttons, like an IDE's expand all / collapse all.
   assert.match(modal, /onExpandAll=/);
   assert.match(modal, /expandAll\(true\)/);
   assert.match(modal, /expandAll\(false\)/);
-  const panel = read("src/components/common/file-panel.tsx");
+  const panel = read("src/features/modpack-changes/file-panel.tsx");
   assert.match(panel, /\[onExpandAll, "expandAll", LuUnfoldVertical\]/);
   assert.match(panel, /\[onCollapseAll, "collapseAll", LuFoldVertical\]/);
   assert.match(modal, /expandSignal=\{expandSignal\}/);
   // Cards still start open.
   assert.match(modal, /useState<DiffExpandSignal>\(\{\s*open: true,/);
-  const diff = read("src/components/common/diff-view.tsx");
+  const diff = read("src/features/modpack-changes/diff-view.tsx");
   assert.match(
     diff,
     /defaultIsOpen: expandSignal \? expandSignal\.open : defaultOpen/

@@ -22,7 +22,6 @@ import { useTranslation } from "react-i18next";
 import { FaInfinity } from "react-icons/fa6";
 import { SiModrinth } from "react-icons/si";
 import Editable from "@/components/common/editable";
-import ModpackFileTree from "@/components/common/modpack-file-tree";
 import {
   OptionItemGroup,
   OptionItemGroupProps,
@@ -31,6 +30,7 @@ import SegmentedControl from "@/components/common/segmented";
 import { useLauncherConfig } from "@/contexts/config";
 import { useToast } from "@/contexts/toast";
 import { ExportModpackFormat } from "@/enums/instance";
+import ModpackFileTree from "@/features/modpack-export/modpack-file-tree";
 import { ExportModpackOptions, ModpackFileList } from "@/models/instance/misc";
 import { InstanceService } from "@/services/instance";
 import { isFileNameSanitized, sanitizeFileName } from "@/utils/string";

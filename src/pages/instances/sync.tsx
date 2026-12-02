@@ -2,8 +2,8 @@ import { Box } from "@chakra-ui/react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Section } from "@/components/common/section";
-import { InstanceLedger } from "@/components/sync/instance-ledger";
 import { useGlobalData } from "@/contexts/global-data";
+import { InstanceLedger } from "@/features/modpack-ledger/instance-ledger";
 
 const InstanceSyncPage = () => {
   const { t } = useTranslation();

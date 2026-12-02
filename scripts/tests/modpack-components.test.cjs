@@ -15,7 +15,7 @@ function load(file) {
   return module.exports;
 }
 
-const { componentDisplayName } = load("src/utils/modpack-components.ts");
+const { componentDisplayName } = load("src/features/modpack-update/modpack-components.ts");
 
 test("common component uids get fixed names and others show the uid", () => {
   assert.equal(componentDisplayName("net.minecraft"), "Minecraft");
@@ -31,7 +31,7 @@ test("common component uids get fixed names and others show the uid", () => {
 });
 
 test("the update preview lists component changes and keeps the loader line for plain packs", () => {
-  const modal = read("src/components/modals/update-modpack-modal.tsx");
+  const modal = read("src/features/modpack-update/update-modpack-modal.tsx");
   assert.match(modal, /plan\.componentChanges\?\.length/);
   assert.match(modal, /UpdateModpackModal\.plan\.componentChanges\.title/);
   assert.match(modal, /<VersionChangeRow/);

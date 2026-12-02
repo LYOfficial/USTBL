@@ -38,7 +38,7 @@ const {
   campusInstallGroupLabel,
   campusInstallGroupInstanceId,
   canDiscardRunningInstall,
-} = load("src/utils/campus-install-task.ts", (name) =>
+} = load("src/features/campus-install/campus-install-task.ts", (name) =>
   name === "@/utils/file-error" ? fileError : {}
 );
 
@@ -142,12 +142,12 @@ test("task context applies removal events before repeated resume creation and ke
   const taskModel = load("src/models/task.ts");
   const taskState = load("src/utils/task-state.ts", (name) => {
     if (name === "@/models/task") return taskModel;
-    if (name === "@/utils/campus-install-task") {
-      return load("src/utils/campus-install-task.ts", (inner) =>
+    if (name === "@/features/campus-install/campus-install-task") {
+      return load("src/features/campus-install/campus-install-task.ts", (inner) =>
         inner === "@/utils/file-error" ? fileError : {}
       );
     }
-    if (name === "@/utils/modpack-update-task") {
+    if (name === "@/features/modpack-update/modpack-update-task") {
       return {
         isModpackUpdateGroup: (group) => group.startsWith("modpack-update?"),
       };
@@ -168,11 +168,11 @@ test("task context applies removal events before repeated resume creation and ke
     if (name === "@/contexts/toast") return { useToast: () => () => {} };
     if (name === "@/models/task") return taskModel;
     if (name === "@/utils/task-state") return taskState;
-    if (name === "@/utils/campus-install-task")
-      return load("src/utils/campus-install-task.ts", (inner) =>
+    if (name === "@/features/campus-install/campus-install-task")
+      return load("src/features/campus-install/campus-install-task.ts", (inner) =>
         inner === "@/utils/file-error" ? fileError : {}
       );
-    if (name === "@/utils/modpack-update-task")
+    if (name === "@/features/modpack-update/modpack-update-task")
       return {
         isModpackUpdateGroup: (group) => group.startsWith("modpack-update?"),
       };

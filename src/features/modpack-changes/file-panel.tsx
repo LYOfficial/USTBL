@@ -16,7 +16,7 @@ import {
   CHANGE_COLOR,
   ChangeVisual,
   changeLabelKey,
-} from "@/utils/modpack-change-style";
+} from "@/features/modpack-changes/modpack-change-style";
 
 interface FilePanelToolbarProps {
   query: string;

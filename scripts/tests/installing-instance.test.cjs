@@ -23,7 +23,7 @@ function load(file, requireModule = () => ({})) {
   return module.exports;
 }
 const helpers = load("src/utils/installing-instance.ts");
-const ledger = load("src/utils/modpack-ledger.ts", (name) =>
+const ledger = load("src/features/modpack-ledger/modpack-ledger.ts", (name) =>
   name === "@/utils/installing-instance"
     ? helpers
     : { ModLoaderType: { Unknown: "Unknown" } }
@@ -263,7 +263,7 @@ test("views wire pending flags to ledger, both card styles, details and navigati
   const source = (file) =>
     fs.readFileSync(path.join(__dirname, "../../src", file), "utf8");
   assert.match(
-    source("components/sync/instance-ledger.tsx"),
+    source("features/modpack-ledger/instance-ledger.tsx"),
     /isDisabled=\{ledgerUpdateDisabled\(instance, check\)\}/
   );
   assert.equal(

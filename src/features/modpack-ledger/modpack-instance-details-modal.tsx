@@ -19,12 +19,15 @@ import { useGlobalData } from "@/contexts/global-data";
 import { useSharedModals } from "@/contexts/shared-modal";
 import { useToast } from "@/contexts/toast";
 import {
+  campusProjectRefs,
+  loaderSlug,
+} from "@/features/modpack-ledger/modpack-ledger";
+import {
   CampusModpackProject,
   canonicalCampusLoaderVersion,
 } from "@/models/campus-modpack";
 import { CampusModpackService } from "@/services/campus-modpack";
 import { ModpackUpdateService } from "@/services/modpack-update";
-import { campusProjectRefs, loaderSlug } from "@/utils/modpack-ledger";
 
 interface ModpackInstanceDetailsModalProps extends Omit<
   ModalProps,

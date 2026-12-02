@@ -20,7 +20,7 @@ function load(file) {
   return module.exports;
 }
 
-const { groupPlanChanges } = load("src/utils/modpack-update-groups.ts");
+const { groupPlanChanges } = load("src/features/modpack-update/modpack-update-groups.ts");
 
 const change = (p, kind, extra = {}) => ({ path: p, kind, ...extra });
 

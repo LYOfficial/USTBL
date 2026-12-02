@@ -99,17 +99,17 @@ test("auto expansion has a cap", () => {
 
 test("the publish tree, update preview and local changes all use the shared filter", () => {
   for (const file of [
-    "src/components/common/publish-file-tree.tsx",
-    "src/components/modals/update-modpack-modal.tsx",
-    "src/components/modals/modpack-local-changes-modal.tsx",
+    "src/features/modpack-publish/publish-file-tree.tsx",
+    "src/features/modpack-update/update-modpack-modal.tsx",
+    "src/features/modpack-changes/modpack-local-changes-modal.tsx",
   ]) {
     const source = read(file);
-    assert.match(source, /@\/components\/common\/file-panel/, file);
+    assert.match(source, /@\/features\/modpack-changes\/file-panel/, file);
     assert.match(source, /<FilePanelToolbar/, file);
     assert.match(source, /@\/utils\/fuzzy-filter/, file);
   }
   assert.match(
-    read("src/components/common/publish-file-tree.tsx"),
+    read("src/features/modpack-publish/publish-file-tree.tsx"),
     /filterTreeByQuery\(markedNodes, shownQuery\)/
   );
 });
@@ -122,7 +122,7 @@ test("update preview filters the display, not the answers", () => {
 });
 
 test("the shared toolbar holds the filter box", () => {
-  const source = read("src/components/common/file-panel.tsx");
+  const source = read("src/features/modpack-changes/file-panel.tsx");
   assert.match(source, /@\/components\/common\/file-filter-input/);
   assert.match(source, /<FileFilterInput/);
 });

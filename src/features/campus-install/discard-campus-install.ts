@@ -3,9 +3,9 @@ import { useTranslation } from "react-i18next";
 import { useGlobalData } from "@/contexts/global-data";
 import { useTaskContext } from "@/contexts/task";
 import { useToast } from "@/contexts/toast";
+import { localizeCampusInstallError } from "@/features/campus-install/campus-install-task";
 import { useRemoveInstanceFromGroups } from "@/hooks/instance-groups";
 import { CampusModpackService } from "@/services/campus-modpack";
-import { localizeCampusInstallError } from "@/utils/campus-install-task";
 
 /** Abandon a first install, running or not. Resolves to whether it worked. */
 export const useDiscardCampusInstall = () => {

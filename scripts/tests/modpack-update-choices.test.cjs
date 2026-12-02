@@ -27,7 +27,7 @@ const {
   withDefaultChoices,
   choiceOf,
   DEFAULT_CONFLICT_CHOICE,
-} = load("src/utils/modpack-update-choices.ts");
+} = load("src/features/modpack-update/modpack-update-choices.ts");
 
 const hunkChoice = { "config/fadeless.json#0": "takeRemote" };
 
@@ -182,7 +182,7 @@ test("the dialog submits the filled-in answers", () => {
   const modal = fs.readFileSync(
     path.join(
       __dirname,
-      "../../src/components/modals/update-modpack-modal.tsx"
+      "../../src/features/modpack-update/update-modpack-modal.tsx"
     ),
     "utf8"
   );

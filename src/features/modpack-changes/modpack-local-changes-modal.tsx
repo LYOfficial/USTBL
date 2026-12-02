@@ -30,35 +30,25 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { LuChevronDown, LuChevronRight } from "react-icons/lu";
-import { DiffFile, DiffHunks, regionHunk } from "@/components/common/diff-view";
+import TreeView, { TreeCommand } from "@/components/common/tree/tree-view";
+import VirtualRows from "@/components/common/virtual-rows";
+import { useLauncherConfig } from "@/contexts/config";
+import { useGlobalData } from "@/contexts/global-data";
+import { useSharedModals } from "@/contexts/shared-modal";
+import { useToast } from "@/contexts/toast";
+import { diffReasonKey } from "@/features/modpack-changes/diff-reason";
+import {
+  DiffFile,
+  DiffHunks,
+  regionHunk,
+} from "@/features/modpack-changes/diff-view";
 import {
   ChangeFilterButton,
   ChangeTag,
   FilePanelEmpty,
   FilePanelToolbar,
   RecursiveToggle,
-} from "@/components/common/file-panel";
-import TreeView, { TreeCommand } from "@/components/common/tree-view";
-import VirtualRows from "@/components/common/virtual-rows";
-import { useLauncherConfig } from "@/contexts/config";
-import { useGlobalData } from "@/contexts/global-data";
-import { useSharedModals } from "@/contexts/shared-modal";
-import { useToast } from "@/contexts/toast";
-import {
-  ModpackChangeDetail,
-  ModpackChangeDetailEntry,
-  ModpackIgnoredItem,
-} from "@/models/modpack-update";
-import { InvokeResponse } from "@/models/response";
-import { VustbAccount, isVustbManager } from "@/models/vustb";
-import { AccountService } from "@/services/account";
-import { ModpackUpdateService } from "@/services/modpack-update";
-import { diffReasonKey } from "@/utils/diff-reason";
-import {
-  AUTO_EXPAND_LIMIT,
-  createPathMatcher,
-  isQueryActive,
-} from "@/utils/fuzzy-filter";
+} from "@/features/modpack-changes/file-panel";
 import {
   CLASS_ORDER,
   ChangeFilter,
@@ -72,7 +62,21 @@ import {
   sortEntriesByDiff,
   sortIgnoredByDiff,
   splitByGroup,
-} from "@/utils/modpack-change-detail";
+} from "@/features/modpack-changes/modpack-change-detail";
+import {
+  ModpackChangeDetail,
+  ModpackChangeDetailEntry,
+  ModpackIgnoredItem,
+} from "@/models/modpack-update";
+import { InvokeResponse } from "@/models/response";
+import { VustbAccount, isVustbManager } from "@/models/vustb";
+import { AccountService } from "@/services/account";
+import { ModpackUpdateService } from "@/services/modpack-update";
+import {
+  AUTO_EXPAND_LIMIT,
+  createPathMatcher,
+  isQueryActive,
+} from "@/utils/fuzzy-filter";
 import { toTreeNodes } from "@/utils/path-tree";
 import { formatByteSize } from "@/utils/string";
 

@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { read, locate, block, enclosingCall } = require("./helpers/source.cjs");
 
 test("local modpack update fails closed when unofficial downloads check fails", () => {
-  const source = read("src/hooks/local-modpack-update.tsx");
+  const source = read("src/features/modpack-update/local-modpack-update.tsx");
   assert.match(
     source,
     /if\s*\(\s*unofficial\.status\s*!==\s*"success"\s*\)\s*\{[\s\S]*?return false;/
@@ -29,7 +29,7 @@ test("replanForPicks ignores stale responses when roundRef advances", () => {
 });
 
 test("publish modal guards double submit synchronously and resets fields on reopen", () => {
-  const source = read("src/components/modals/publish-modpack-modal.tsx");
+  const source = read("src/features/modpack-publish/publish-modpack-modal.tsx");
   assert.match(source, /const publishingRef = useRef\(false\);/);
   assert.match(source, /if\s*\(\s*publishingRef\.current\s*\)\s*return;/);
   assert.match(source, /setProjectName\(instanceName\);/);

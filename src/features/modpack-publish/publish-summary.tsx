@@ -4,7 +4,7 @@ import {
   PublishRule,
   PublishSummary as PublishSummaryData,
   isSummaryEmpty,
-} from "@/utils/modpack-publish-tree";
+} from "@/features/modpack-publish/modpack-publish-tree";
 
 const LISTED = 12;
 const HINTED_ROWS = new Set([

@@ -1,7 +1,7 @@
 import type {
   PreviousRelease,
   PublishChange,
-} from "@/utils/modpack-publish-tree";
+} from "@/features/modpack-publish/modpack-publish-tree";
 
 export interface CampusModpackLine {
   id: number;

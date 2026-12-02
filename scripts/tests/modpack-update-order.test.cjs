@@ -19,8 +19,8 @@ function load(file) {
       compilerOptions: { module: ts.ModuleKind.CommonJS },
     }).outputText
   )(exports, module, (name) =>
-    name === "@/utils/diff-rank"
-      ? load("src/utils/diff-rank.ts")
+    name === "@/features/modpack-changes/diff-rank"
+      ? load("src/features/modpack-changes/diff-rank.ts")
       : name === "@/utils/path-tree"
         ? load("src/utils/path-tree.ts")
         : {}
@@ -28,7 +28,7 @@ function load(file) {
   return module.exports;
 }
 
-const order = load("src/utils/modpack-update-order.ts");
+const order = load("src/features/modpack-update/modpack-update-order.ts");
 
 const conflict = (p, kind, hunks = 0) => ({
   path: p,

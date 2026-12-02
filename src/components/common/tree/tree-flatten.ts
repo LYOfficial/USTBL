@@ -1,4 +1,4 @@
-import type { TreeNode } from "@/components/common/tree-view";
+import type { TreeNode } from "@/components/common/tree/tree-node";
 
 /** One line of an expanded tree. */
 export interface FlatRow<T = unknown> {

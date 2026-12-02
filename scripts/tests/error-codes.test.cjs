@@ -89,7 +89,7 @@ test("every code a TS error enum lists is one its Rust enum sends", () => {
 // Locale error codes no Rust enum sends.
 const NOT_SENT = {
   // The frontend's own fallback for a failed task that carries no code
-  // (src/utils/modpack-update-task.ts, src/utils/campus-install-task.ts).
+  // (src/features/modpack-update/modpack-update-task.ts, src/features/campus-install/campus-install-task.ts).
   UNKNOWN_ERROR: "frontend fallback",
   // Upstream text for deleteGameServer; delete_game_server never reports a
   // missing server (it filters the list). Kept as found.

@@ -22,16 +22,9 @@ import {
   OptionItemGroup,
   OptionItemGroupProps,
 } from "@/components/common/option-item";
-import PublishFileTree from "@/components/common/publish-file-tree";
-import PublishSummary from "@/components/common/publish-summary";
 import { useLauncherConfig } from "@/contexts/config";
 import { useGlobalData } from "@/contexts/global-data";
 import { useToast } from "@/contexts/toast";
-import {
-  CampusModpackProject,
-  CampusPublishProgress,
-} from "@/models/campus-modpack";
-import { CampusModpackService } from "@/services/campus-modpack";
 import {
   MAX_RULES,
   PreviousRelease,
@@ -41,7 +34,14 @@ import {
   publishTargetAfterLoad,
   summarizePublish,
   toPublishPayload,
-} from "@/utils/modpack-publish-tree";
+} from "@/features/modpack-publish/modpack-publish-tree";
+import PublishFileTree from "@/features/modpack-publish/publish-file-tree";
+import PublishSummary from "@/features/modpack-publish/publish-summary";
+import {
+  CampusModpackProject,
+  CampusPublishProgress,
+} from "@/models/campus-modpack";
+import { CampusModpackService } from "@/services/campus-modpack";
 
 interface PublishModpackModalProps extends Omit<ModalProps, "children"> {
   instanceId: string;

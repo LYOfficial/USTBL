@@ -21,12 +21,14 @@ import {
   gameTypesToIcon,
   loaderTypesToIcon,
 } from "@/components/modals/create-instance-modal";
-import { OptionalFilesList } from "@/components/optional-files-list";
 import { useLauncherConfig } from "@/contexts/config";
 import { useGlobalData } from "@/contexts/global-data";
 import { useToast } from "@/contexts/toast";
 import { ModLoaderType } from "@/enums/instance";
 import { OtherResourceSource } from "@/enums/resource";
+import { runCampusInstall } from "@/features/campus-install/campus-install";
+import { localizeCampusInstallError } from "@/features/campus-install/campus-install-task";
+import { OptionalFilesList } from "@/features/modpack-update/optional-files-list";
 import { useFolderConflict } from "@/hooks/folder-conflict";
 import { ModpackOptionalFile } from "@/models/modpack-update";
 import { OtherResourceFileInfo } from "@/models/resource";
@@ -34,8 +36,6 @@ import { CampusModpackService } from "@/services/campus-modpack";
 import { InstanceService } from "@/services/instance";
 import { ModpackUpdateService } from "@/services/modpack-update";
 import { ResourceService } from "@/services/resource";
-import { runCampusInstall } from "@/utils/campus-install";
-import { localizeCampusInstallError } from "@/utils/campus-install-task";
 import { isDirNameInvalid, sanitizeFileName } from "@/utils/string";
 
 interface InstallPlatformModpackModalProps extends Omit<

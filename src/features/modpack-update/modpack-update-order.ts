@@ -1,5 +1,5 @@
+import { DiffRank, sortByRank } from "@/features/modpack-changes/diff-rank";
 import { ModpackConflict, ModpackFileChange } from "@/models/modpack-update";
-import { DiffRank, sortByRank } from "@/utils/diff-rank";
 import { compareNames } from "@/utils/path-tree";
 
 /**

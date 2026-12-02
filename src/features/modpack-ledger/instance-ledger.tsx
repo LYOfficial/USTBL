@@ -9,12 +9,6 @@ import { useLauncherConfig } from "@/contexts/config";
 import { useGlobalData } from "@/contexts/global-data";
 import { useSharedModals } from "@/contexts/shared-modal";
 import { ModLoaderType } from "@/enums/instance";
-import { useLocalModpackUpdate } from "@/hooks/local-modpack-update";
-import { InstanceSummary } from "@/models/instance/misc";
-import {
-  isInstallingInstance,
-  shouldCheckInstance,
-} from "@/utils/installing-instance";
 import {
   LedgerBadge,
   ledgerBadge,
@@ -24,7 +18,13 @@ import {
   ledgerScanned,
   ledgerUpdateDisabled,
   loaderSlug,
-} from "@/utils/modpack-ledger";
+} from "@/features/modpack-ledger/modpack-ledger";
+import { useLocalModpackUpdate } from "@/features/modpack-update/local-modpack-update";
+import { InstanceSummary } from "@/models/instance/misc";
+import {
+  isInstallingInstance,
+  shouldCheckInstance,
+} from "@/utils/installing-instance";
 
 const BADGE_COLORS: Record<LedgerBadge, string> = {
   upToDate: "green",

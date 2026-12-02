@@ -1,12 +1,12 @@
 import { Button, Checkbox, HStack, Text, VStack } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
-import { ModpackOptionalFile } from "@/models/modpack-update";
 import {
   invertOptional,
   selectAllOptional,
   selectNoneOptional,
   toggleOptional,
-} from "@/utils/modpack-optional";
+} from "@/features/modpack-update/modpack-optional";
+import { ModpackOptionalFile } from "@/models/modpack-update";
 
 interface OptionalFilesListProps {
   files: ModpackOptionalFile[];

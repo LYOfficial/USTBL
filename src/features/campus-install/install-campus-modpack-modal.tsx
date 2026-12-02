@@ -23,6 +23,8 @@ import { useLauncherConfig } from "@/contexts/config";
 import { useGlobalData } from "@/contexts/global-data";
 import { useToast } from "@/contexts/toast";
 import { ModLoaderType } from "@/enums/instance";
+import { runCampusInstall } from "@/features/campus-install/campus-install";
+import { localizeCampusInstallError } from "@/features/campus-install/campus-install-task";
 import { useFolderConflict } from "@/hooks/folder-conflict";
 import {
   CampusModpackLine,
@@ -36,8 +38,6 @@ import {
 import { CampusModpackService } from "@/services/campus-modpack";
 import { InstanceService } from "@/services/instance";
 import { ResourceService } from "@/services/resource";
-import { runCampusInstall } from "@/utils/campus-install";
-import { localizeCampusInstallError } from "@/utils/campus-install-task";
 import { isDirNameInvalid, sanitizeFileName } from "@/utils/string";
 
 interface InstallCampusModpackModalProps extends Omit<ModalProps, "children"> {

@@ -10,19 +10,25 @@ import {
 import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LuChevronDown, LuChevronRight } from "react-icons/lu";
+import VirtualRows from "@/components/common/virtual-rows";
 import {
   DiffExpandSignal,
   DiffFile,
   DiffHunks,
   regionHunk,
   useDiffColors,
-} from "@/components/common/diff-view";
-import { RecursiveToggle } from "@/components/common/file-panel";
-import VirtualRows from "@/components/common/virtual-rows";
+} from "@/features/modpack-changes/diff-view";
+import { RecursiveToggle } from "@/features/modpack-changes/file-panel";
 import {
   ModpackFileDiffButton,
   ModpackFileDiffPanel,
-} from "@/components/modpack-file-diff";
+} from "@/features/modpack-update/modpack-file-diff";
+import { choiceOf } from "@/features/modpack-update/modpack-update-choices";
+import { groupPlanChanges } from "@/features/modpack-update/modpack-update-groups";
+import {
+  canShowChangeDiff,
+  sortChangesByDiff,
+} from "@/features/modpack-update/modpack-update-order";
 import {
   ModpackConflict,
   ModpackConflictChoice,
@@ -30,12 +36,6 @@ import {
   ModpackMergeConflict,
   ModpackUpdatePlan,
 } from "@/models/modpack-update";
-import { choiceOf } from "@/utils/modpack-update-choices";
-import { groupPlanChanges } from "@/utils/modpack-update-groups";
-import {
-  canShowChangeDiff,
-  sortChangesByDiff,
-} from "@/utils/modpack-update-order";
 
 const formatSize = (size?: number) => {
   if (size === undefined) return "";

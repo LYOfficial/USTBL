@@ -1,7 +1,7 @@
 import { TFunction } from "i18next";
 import { useToast } from "@/contexts/toast";
+import { localizeCampusInstallError } from "@/features/campus-install/campus-install-task";
 import { CampusModpackService } from "@/services/campus-modpack";
-import { localizeCampusInstallError } from "@/utils/campus-install-task";
 
 /** Submit once; the backend persists the wait for the client and the install. */
 export const runCampusInstall = (

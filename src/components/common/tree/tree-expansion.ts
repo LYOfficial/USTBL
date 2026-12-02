@@ -1,4 +1,4 @@
-import type { TreeNode } from "@/components/common/tree-view";
+import type { TreeNode } from "@/components/common/tree/tree-node";
 
 export type ExpansionHistory = Map<string, boolean>;
 

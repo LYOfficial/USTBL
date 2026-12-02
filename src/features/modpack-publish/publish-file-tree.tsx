@@ -26,22 +26,16 @@ import {
 } from "react-icons/lu";
 import { BeatLoader } from "react-spinners";
 import BlockToggle from "@/components/common/block-toggle";
+import { branchIds } from "@/components/common/tree/tree-expansion";
+import TreeView, { TreeCommand } from "@/components/common/tree/tree-view";
+import { useLauncherConfig } from "@/contexts/config";
 import {
   ChangeFilterButton,
   ChangeTag,
   FilePanelEmpty,
   FilePanelToolbar,
   RecursiveToggle,
-} from "@/components/common/file-panel";
-import PublishChangeDiff from "@/components/common/publish-change-diff";
-import TreeView, { TreeCommand } from "@/components/common/tree-view";
-import { useLauncherConfig } from "@/contexts/config";
-import {
-  AUTO_EXPAND_LIMIT,
-  countFiles,
-  filterTreeByQuery,
-  isQueryActive,
-} from "@/utils/fuzzy-filter";
+} from "@/features/modpack-changes/file-panel";
 import {
   CHANGE_CATEGORIES,
   ChangeCategory,
@@ -73,9 +67,15 @@ import {
   setOnceUnder,
   toggleCategory,
   viewOf,
-} from "@/utils/modpack-publish-tree";
+} from "@/features/modpack-publish/modpack-publish-tree";
+import PublishChangeDiff from "@/features/modpack-publish/publish-change-diff";
+import {
+  AUTO_EXPAND_LIMIT,
+  countFiles,
+  filterTreeByQuery,
+  isQueryActive,
+} from "@/utils/fuzzy-filter";
 import { toTreeNodes } from "@/utils/path-tree";
-import { branchIds } from "@/utils/tree-expansion";
 
 const STATE_STYLE: Record<
   ShownState,

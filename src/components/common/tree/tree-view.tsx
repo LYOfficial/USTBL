@@ -1,21 +1,16 @@
 import { Box, HStack, IconButton } from "@chakra-ui/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LuChevronDown, LuChevronRight } from "react-icons/lu";
-import VirtualRows from "@/components/common/virtual-rows";
 import {
   ExpansionHistory,
   applyBulkExpansion,
   applyExpansionRequest,
   branchIds,
   syncExpandedState,
-} from "@/utils/tree-expansion";
-import { flattenTree, indentRem } from "@/utils/tree-flatten";
-
-export interface TreeNode<T = unknown> {
-  id: string;
-  data: T;
-  children?: TreeNode<T>[];
-}
+} from "@/components/common/tree/tree-expansion";
+import { flattenTree, indentRem } from "@/components/common/tree/tree-flatten";
+import type { TreeNode } from "@/components/common/tree/tree-node";
+import VirtualRows from "@/components/common/virtual-rows";
 
 export interface StructTreeNodeData {
   key: string;

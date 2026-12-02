@@ -86,7 +86,7 @@ test("changing a game directory name no longer rewrites instance detail routes",
 test("modals take the new instance id from createInstance", () => {
   for (const file of [
     "src/components/modals/import-modpack-modal.tsx",
-    "src/components/modals/install-campus-modpack-modal.tsx",
+    "src/features/campus-install/install-campus-modpack-modal.tsx",
     "src/components/modals/install-platform-modpack-modal.tsx",
   ]) {
     const source = read(file);
@@ -99,7 +99,7 @@ test("every instance creation entry checks the folder first", () => {
   for (const file of [
     "src/components/modals/create-instance-modal.tsx",
     "src/components/modals/import-modpack-modal.tsx",
-    "src/components/modals/install-campus-modpack-modal.tsx",
+    "src/features/campus-install/install-campus-modpack-modal.tsx",
     "src/components/modals/install-platform-modpack-modal.tsx",
   ]) {
     const source = read(file);
@@ -152,8 +152,8 @@ test("suggestion dialogs take turns", () => {
 });
 
 test("the update flow notes labels, suggests after success and queues behind the memory prompt", () => {
-  assert.match(read("src/components/modals/update-modpack-modal.tsx"), /pendingUpdateLabels\.set/);
-  assert.match(read("src/utils/modpack-update-task.ts"), /suggestRename\?\.\(/);
+  assert.match(read("src/features/modpack-update/update-modpack-modal.tsx"), /pendingUpdateLabels\.set/);
+  assert.match(read("src/features/modpack-update/modpack-update-task.ts"), /suggestRename\?\.\(/);
   assert.match(read("src/contexts/task.tsx"), /enqueueSuggestionModal/);
   assert.match(read("src/hooks/memory-suggestion.ts"), /enqueueSuggestionModal/);
 });

@@ -28,18 +28,26 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { LuFoldVertical, LuUnfoldVertical } from "react-icons/lu";
-import { DiffExpandSignal } from "@/components/common/diff-view";
-import { FilePanelToolbar } from "@/components/common/file-panel";
-import {
-  ConflictItem,
-  PlanChangeGroups,
-} from "@/components/modpack-update-lists";
-import { VersionChangeRow } from "@/components/modpack-version-change";
-import { OptionalFilesList } from "@/components/optional-files-list";
 import { useLauncherConfig } from "@/contexts/config";
 import { useGlobalData } from "@/contexts/global-data";
 import { useToast } from "@/contexts/toast";
 import { InstanceError } from "@/enums/service-error";
+import { DiffExpandSignal } from "@/features/modpack-changes/diff-view";
+import { FilePanelToolbar } from "@/features/modpack-changes/file-panel";
+import { componentDisplayName } from "@/features/modpack-update/modpack-components";
+import {
+  failedUpdatePlans,
+  rememberedChoices,
+  resolvePlanChoices,
+  withDefaultChoices,
+} from "@/features/modpack-update/modpack-update-choices";
+import {
+  ConflictItem,
+  PlanChangeGroups,
+} from "@/features/modpack-update/modpack-update-lists";
+import { sortConflicts } from "@/features/modpack-update/modpack-update-order";
+import { VersionChangeRow } from "@/features/modpack-update/modpack-version-change";
+import { OptionalFilesList } from "@/features/modpack-update/optional-files-list";
 import { CampusInstallProgress } from "@/models/campus-modpack";
 import {
   ModpackConflictChoice,
@@ -49,14 +57,6 @@ import {
 import { CampusModpackService } from "@/services/campus-modpack";
 import { ModpackUpdateService } from "@/services/modpack-update";
 import { createPathMatcher, isQueryActive } from "@/utils/fuzzy-filter";
-import { componentDisplayName } from "@/utils/modpack-components";
-import {
-  failedUpdatePlans,
-  rememberedChoices,
-  resolvePlanChoices,
-  withDefaultChoices,
-} from "@/utils/modpack-update-choices";
-import { sortConflicts } from "@/utils/modpack-update-order";
 import { pendingUpdateLabels } from "@/utils/rename-suggestion";
 
 interface UpdateModpackModalProps extends Omit<ModalProps, "children"> {

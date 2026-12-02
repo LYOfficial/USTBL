@@ -35,7 +35,7 @@ test("the sync page lists instances without the campus modpack section", () => {
   assert.doesNotMatch(page, /CampusPlatformSection/);
   assert.doesNotMatch(page, /CampusModpackService/);
 
-  const ledger = read("src/components/sync/instance-ledger.tsx");
+  const ledger = read("src/features/modpack-ledger/instance-ledger.tsx");
   assert.doesNotMatch(ledger, /InstanceSyncPage\.ledger\.title/);
   assert.match(ledger, /InstanceSyncPage\.ledger\.checkAll/);
   assert.match(ledger, /InstanceSyncPage\.ledger\.installMore/);
@@ -43,7 +43,7 @@ test("the sync page lists instances without the campus modpack section", () => {
 });
 
 test("the campus section no longer renders its own title and description", () => {
-  const section = read("src/components/campus-platform-section.tsx");
+  const section = read("src/features/campus-install/campus-platform-section.tsx");
   assert.doesNotMatch(section, /InstanceSyncPage\.platform\.title/);
   assert.doesNotMatch(section, /InstanceSyncPage\.platform\.description/);
   const page = read("src/pages/discover/campus-modpacks.tsx");

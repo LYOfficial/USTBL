@@ -2,11 +2,11 @@ import { Box, Text } from "@chakra-ui/react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BeatLoader } from "react-spinners";
-import { DiffHunks } from "@/components/common/diff-view";
+import { diffReasonKey } from "@/features/modpack-changes/diff-reason";
+import { DiffHunks } from "@/features/modpack-changes/diff-view";
+import { PublishChange } from "@/features/modpack-publish/modpack-publish-tree";
 import { PublishFileDiff } from "@/models/modpack-update";
 import { CampusModpackService } from "@/services/campus-modpack";
-import { diffReasonKey } from "@/utils/diff-reason";
-import { PublishChange } from "@/utils/modpack-publish-tree";
 import { formatByteSize } from "@/utils/string";
 
 interface PublishChangeDiffProps {

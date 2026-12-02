@@ -3,7 +3,8 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { BeatLoader } from "react-spinners";
 import Empty from "@/components/common/empty";
-import TreeView, { TreeNode } from "@/components/common/tree-view";
+import type { TreeNode } from "@/components/common/tree/tree-node";
+import TreeView from "@/components/common/tree/tree-view";
 import { useLauncherConfig } from "@/contexts/config";
 import { compareNames, createPathTree, placePath } from "@/utils/path-tree";
 

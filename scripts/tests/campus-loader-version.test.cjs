@@ -76,7 +76,7 @@ test("canonicalCampusLoaderVersion strips Forge and NeoForge prefixes", () => {
 
 test("install-campus-modpack-modal matches loader versions via canonicalCampusLoaderVersion", () => {
   const source = fs.readFileSync(
-    path.join(ROOT, "src/components/modals/install-campus-modpack-modal.tsx"),
+    path.join(ROOT, "src/features/campus-install/install-campus-modpack-modal.tsx"),
     "utf8"
   );
   assert.match(source, /canonicalCampusLoaderVersion\(/);

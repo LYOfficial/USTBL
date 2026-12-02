@@ -1,10 +1,10 @@
 import type { TFunction } from "i18next";
-import type { ModpackUpdateFinished } from "@/models/modpack-update";
-import { localizeFileError } from "@/utils/file-error";
 import {
   failedUpdatePlans,
   rememberedChoices,
-} from "@/utils/modpack-update-choices";
+} from "@/features/modpack-update/modpack-update-choices";
+import type { ModpackUpdateFinished } from "@/models/modpack-update";
+import { localizeFileError } from "@/utils/file-error";
 import { pendingUpdateLabels } from "@/utils/rename-suggestion";
 
 export const isModpackUpdateGroup = (group: string): boolean =>

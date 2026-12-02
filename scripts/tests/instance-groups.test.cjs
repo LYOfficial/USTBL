@@ -329,7 +329,7 @@ test("every place that removes an instance also clears it from the groups", () =
     fs.readFileSync(path.join(__dirname, "../../src", file), "utf8");
   for (const file of [
     "components/modals/delete-instance-alert-dialog.tsx",
-    "hooks/discard-campus-install.ts",
+    "features/campus-install/discard-campus-install.ts",
   ]) {
     assert.match(source(file), /removeFromGroups\(/, file);
   }
