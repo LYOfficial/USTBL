@@ -1,4 +1,4 @@
-use super::commands::{PreviousFile, PreviousRelease};
+use crate::instance::modpack_core::published::{PreviousFile, PreviousRelease};
 use crate::instance::modpack_core::rules::{RemoteRule, RuleKind};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};

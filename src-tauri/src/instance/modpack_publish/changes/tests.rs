@@ -3,7 +3,7 @@ use crate::instance::models::misc::{InstanceOrigin, ModLoaderType, OriginPlatfor
 use crate::instance::modpack_core::baseline::{BaselineFile, BaselineLoader};
 use crate::instance::modpack_core::change_core::scan_targets;
 use crate::instance::modpack_core::keys::FileKey;
-use crate::instance::modpack_publish::commands::PreviousFile;
+use crate::instance::modpack_core::published::PreviousFile;
 use sha1::{Digest, Sha1};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;

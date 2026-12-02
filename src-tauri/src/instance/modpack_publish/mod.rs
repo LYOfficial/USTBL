@@ -1,3 +1,4 @@
+pub mod api;
 pub mod cancel;
 pub mod changes;
 pub mod commands;
@@ -5,6 +6,6 @@ pub mod components;
 pub mod defaults;
 pub mod job;
 pub mod manifest;
+pub mod outcome;
 pub mod pack;
 pub mod record;
-pub mod transfer;

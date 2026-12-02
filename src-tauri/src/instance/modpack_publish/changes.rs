@@ -2,7 +2,6 @@
 //! publish tree marks them. Deleted files are not here: the tree already shows
 //! them as ghosts.
 
-use super::commands::PreviousRelease;
 use super::defaults::DiskFile;
 use crate::error::USTBLResult;
 use crate::instance::helpers::modpack::multimc::profile::safe_relative;
@@ -12,6 +11,7 @@ use crate::instance::modpack_core::baseline::ModpackBaseline;
 use crate::instance::modpack_core::change_core::{self, ChangeClass, Judge, Spec};
 use crate::instance::modpack_core::keys::DISABLED_SUFFIX;
 use crate::instance::modpack_core::local_scan::LocalScanCache;
+use crate::instance::modpack_core::published::PreviousRelease;
 use crate::instance::modpack_core::text::{self, normalize_text, NotTextReason, MAX_TEXT_SIZE};
 use crate::instance::modpack_core::text_diff::{
   lines_of, unified_diff_hiding, DiffHunk, CONTEXT_LINES,
