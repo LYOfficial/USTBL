@@ -15,7 +15,6 @@ import {
   Text,
   VStack,
 } from "@chakra-ui/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Editable from "@/components/common/editable";
 import {
@@ -23,39 +22,31 @@ import {
   OptionItemGroupProps,
 } from "@/components/common/option-item";
 import { useLauncherConfig } from "@/contexts/config";
-import { useGlobalData } from "@/contexts/global-data";
 import { useToast } from "@/contexts/toast";
 import {
-  MAX_RULES,
-  PreviousRelease,
-  PublishChange,
   PublishContext,
   PublishDraft,
-  publishTargetAfterLoad,
-  summarizePublish,
-  toPublishPayload,
 } from "@/features/modpack-publish/modpack-publish-tree";
 import PublishFileTree from "@/features/modpack-publish/publish-file-tree";
 import PublishSummary from "@/features/modpack-publish/publish-summary";
+import { useCampusPublish } from "@/features/modpack-publish/use-campus-publish";
+import { usePublishDraft } from "@/features/modpack-publish/use-publish-draft";
 import {
-  CampusModpackProject,
-  CampusPublishProgress,
-} from "@/models/campus-modpack";
-import { CampusModpackService } from "@/services/campus-modpack";
+  NEW_PROJECT,
+  usePublishTarget,
+} from "@/features/modpack-publish/use-publish-target";
 
 interface PublishModpackModalProps extends Omit<ModalProps, "children"> {
   instanceId: string;
   instanceName: string;
 }
 
-const NEW_PROJECT = "__new__";
 const EMPTY_CONTEXT: PublishContext = { files: [], ghosts: [] };
 const EMPTY_DRAFT: PublishDraft = {
   rules: [],
   included: new Set(),
   once: new Set(),
 };
-const NO_CHANGES: PublishChange[] = [];
 
 const PublishModpackModal: React.FC<PublishModpackModalProps> = ({
   instanceId,
@@ -65,295 +56,66 @@ const PublishModpackModal: React.FC<PublishModpackModalProps> = ({
   const { t } = useTranslation();
   const { config } = useLauncherConfig();
   const toast = useToast();
-  const { getInstanceList } = useGlobalData();
   const primaryColor = config.appearance.theme.primaryColor;
 
-  const [projects, setProjects] = useState<CampusModpackProject[]>([]);
-  const [projectChoice, setProjectChoice] = useState(NEW_PROJECT);
-  // The project list is in and the default target is set; the tree waits for
-  // it so that it is not built for a target that is replaced at once.
-  const [projectsReady, setProjectsReady] = useState(false);
-  // What the user picked (null is "new project"); undefined until they do.
-  const userChoice = useRef<string | null | undefined>(undefined);
-  const origin = getInstanceList()?.find(
-    (instance) => instance.id === instanceId
-  )?.origin;
-  const originRef = useRef(origin);
-  originRef.current = origin;
-  const [projectName, setProjectName] = useState(instanceName);
-  const [summary, setSummary] = useState("");
-  const [versionNumber, setVersionNumber] = useState("");
-  const [changelog, setChangelog] = useState("");
-  const [context, setContext] = useState<PublishContext | null>(null);
-  const [draft, setDraft] = useState<PublishDraft | null>(null);
-  const [changes, setChanges] = useState<PublishChange[]>(NO_CHANGES);
-  const [previous, setPrevious] = useState<PreviousRelease | null>(null);
-  const [isModelLoading, setIsModelLoading] = useState(false);
-  // Set when the line's previous release could not be read: publishing on a
-  // guessed default would drop its files and rules, so it stays blocked.
-  const [previousFailed, setPreviousFailed] = useState(false);
-  const [isPublishing, setIsPublishing] = useState(false);
-  const publishingRef = useRef(false);
-  const [progress, setProgress] = useState<CampusPublishProgress | null>(null);
-  // The publishability gate: "unknown" while the check is in flight, a reason
-  // string when the instance cannot be published, "" when it passed.
-  const [publishBlockReason, setPublishBlockReason] = useState<
-    string | "unknown"
-  >("unknown");
-
-  const isNewProject = projectChoice === NEW_PROJECT;
-
-  const checkNameError = useCallback((value: string): number => {
-    const trimmed = value.trim();
-    if (trimmed === "") return 1;
-    if (trimmed.length > 128) return 2;
-    return 0;
-  }, []);
-
-  const checkSummaryError = useCallback((value: string): number => {
-    return value.length > 512 ? 1 : 0;
-  }, []);
-
-  const checkVersionError = useCallback((value: string): number => {
-    const trimmed = value.trim();
-    if (trimmed === "") return 1;
-    if (trimmed.length > 64) return 2;
-    return 0;
-  }, []);
-
-  const checkChangelogError = useCallback((value: string): number => {
-    return value.length > 20000 ? 1 : 0;
-  }, []);
-
-  useEffect(() => {
-    if (!modalProps.isOpen) return;
-    let isActive = true;
-    setPublishBlockReason("unknown");
-    setProjectsReady(false);
-    setProjectChoice(NEW_PROJECT);
-    setProjectName(instanceName);
-    setSummary("");
-    setVersionNumber("");
-    setChangelog("");
-    userChoice.current = undefined;
-
-    CampusModpackService.checkCampusModpackPublishable(instanceId).then(
-      (response) => {
-        if (!isActive) return;
-        if (response.status !== "success") {
-          setPublishBlockReason(response.details || response.message);
-          return;
-        }
-        setPublishBlockReason("");
-
-        CampusModpackService.listCampusModpackProjects().then((response) => {
-          if (!isActive) return;
-          if (response.status === "success") {
-            setProjects(response.data);
-            // Default to the project the instance came from, once per open
-            // and never over a choice the user already made.
-            setProjectChoice(
-              publishTargetAfterLoad(
-                userChoice.current,
-                originRef.current,
-                response.data
-              ) ?? NEW_PROJECT
-            );
-          } else {
-            toast({
-              title: response.message,
-              description: response.details,
-              status: "error",
-            });
-          }
-          setProjectsReady(true);
-        });
-      }
-    );
-
-    return () => {
-      isActive = false;
-      setProjectsReady(false);
-    };
-  }, [instanceId, instanceName, modalProps.isOpen, toast]);
-
-  // Start the tree from what the line's current release lists (§4 defaults,
-  // worked out by the launcher); picking another target starts over.
-  useEffect(() => {
-    if (!modalProps.isOpen || publishBlockReason !== "" || !projectsReady) {
-      return;
-    }
-    let isActive = true;
-    setPreviousFailed(false);
-    setIsModelLoading(true);
-    setContext(null);
-    setDraft(null);
-    setChanges(NO_CHANGES);
-    setPrevious(null);
-    CampusModpackService.prepareCampusModpackPublishTree(
-      instanceId,
-      isNewProject ? null : projectChoice
-    )
-      .then((response) => {
-        if (!isActive) return;
-        if (response.status === "success") {
-          const { files, ghosts, rules, included, once } = response.data;
-          setContext({ files, ghosts });
-          setDraft({
-            rules,
-            included: new Set(included),
-            once: new Set(once),
-          });
-          setChanges(response.data.changes);
-          setPrevious(response.data.previous);
-        } else {
-          // Without a new project there is a release to start from; a
-          // guessed default would drop its files and rules.
-          if (!isNewProject) setPreviousFailed(true);
-          toast({
-            title: response.message,
-            description: response.details,
-            status: "error",
-          });
-        }
-      })
-      .finally(() => {
-        if (isActive) setIsModelLoading(false);
-      });
-    return () => {
-      isActive = false;
-    };
-  }, [
-    instanceId,
+  const {
+    projects,
+    projectChoice,
+    projectsReady,
+    publishBlockReason,
     isNewProject,
-    modalProps.isOpen,
+    chooseProject,
+    projectName,
+    setProjectName,
+    summary,
+    setSummary,
+    versionNumber,
+    setVersionNumber,
+    changelog,
+    setChangelog,
+    checkNameError,
+    checkSummaryError,
+    checkVersionError,
+    checkChangelogError,
+  } = usePublishTarget(instanceId, instanceName, modalProps.isOpen, toast);
+
+  const {
+    context,
+    draft,
+    setDraft,
+    changes,
+    previous,
+    isModelLoading,
+    previousFailed,
+    pushSummary,
+  } = usePublishDraft({
+    instanceId,
+    isOpen: modalProps.isOpen,
+    isNewProject,
     projectChoice,
     projectsReady,
     publishBlockReason,
     toast,
-  ]);
+  });
 
-  useEffect(() => {
-    if (!modalProps.isOpen) return;
-    return CampusModpackService.onPublishProgress((payload) => {
-      if (payload.instanceId === instanceId) setProgress(payload);
-    });
-  }, [instanceId, modalProps.isOpen]);
-
-  const handlePublish = useCallback(async () => {
-    if (publishingRef.current) return;
-    if (checkVersionError(versionNumber) !== 0) {
-      toast({
-        title: t("PublishModpackModal.error.invalidVersion"),
-        status: "warning",
-      });
-      return;
-    }
-    if (!context || !draft || previousFailed) {
-      toast({
-        title: t("PublishModpackModal.error.previousRelease"),
-        status: "warning",
-      });
-      return;
-    }
-    const { files, rules, conflicts } = toPublishPayload(context, draft);
-    if (files.length === 0 && rules.length === 0) {
-      toast({
-        title: t("PublishModpackModal.error.noFileSelected"),
-        status: "warning",
-      });
-      return;
-    }
-    if (rules.length > MAX_RULES) {
-      toast({
-        title: t("PublishModpackModal.error.tooManyRules", { max: MAX_RULES }),
-        status: "warning",
-      });
-      return;
-    }
-    if (conflicts.length > 0) {
-      toast({
-        title: t("PublishModpackModal.error.bothVariants", {
-          path: conflicts[0],
-        }),
-        status: "warning",
-      });
-      return;
-    }
-    if (
-      isNewProject &&
-      (checkNameError(projectName) !== 0 || checkSummaryError(summary) !== 0)
-    ) {
-      toast({
-        title: t("PublishModpackModal.error.invalidProject"),
-        status: "warning",
-      });
-      return;
-    }
-
-    publishingRef.current = true;
-    setIsPublishing(true);
-    setProgress(null);
-    try {
-      // The platform names a new project itself and returns its identifier.
-      const response = await CampusModpackService.publishCampusModpack(
-        instanceId,
-        isNewProject ? null : projectChoice,
-        isNewProject
-          ? { name: projectName.trim(), summary: summary.trim() }
-          : null,
-        versionNumber.trim(),
-        changelog,
-        files,
-        rules
-      );
-      if (response.status === "success") {
-        // The upload goes on in the background; its result is told when done.
-        toast({
-          title: t("PublishModpackModal.started.title"),
-          description: t("PublishModpackModal.started.description"),
-          status: "info",
-        });
-        modalProps.onClose();
-      } else {
-        toast({
-          title: response.message,
-          description: response.details,
-          status: "error",
-        });
-      }
-    } finally {
-      publishingRef.current = false;
-      setIsPublishing(false);
-      setProgress(null);
-    }
-  }, [
+  const { handlePublish, isPublishing, progress } = useCampusPublish({
+    instanceId,
+    modalProps,
+    isNewProject,
+    projectChoice,
+    projectName,
+    summary,
+    versionNumber,
     changelog,
     checkNameError,
     checkSummaryError,
     checkVersionError,
     context,
     draft,
-    instanceId,
-    isNewProject,
-    modalProps,
     previousFailed,
-    projectChoice,
-    projectName,
-    summary,
     t,
     toast,
-    versionNumber,
-  ]);
-
-  // Worked out from the same payload `handlePublish` sends.
-  const pushSummary = useMemo(
-    () =>
-      context && draft && !previousFailed
-        ? summarizePublish(context, draft, previous, changes)
-        : null,
-    [changes, context, draft, previous, previousFailed]
-  );
+  });
 
   const editableProps = {
     textProps: { className: "secondary-text", fontSize: "xs-sm" },
@@ -388,13 +150,7 @@ const PublishModpackModal: React.FC<PublishModpackModalProps> = ({
               value={projectChoice}
               aria-label={t("PublishModpackModal.label.target")}
               isDisabled={isPublishing}
-              onChange={(event) => {
-                userChoice.current =
-                  event.target.value === NEW_PROJECT
-                    ? null
-                    : event.target.value;
-                setProjectChoice(event.target.value);
-              }}
+              onChange={(event) => chooseProject(event.target.value)}
             >
               <option value={NEW_PROJECT}>
                 {t("PublishModpackModal.label.newProject")}

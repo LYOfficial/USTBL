@@ -25,13 +25,33 @@ test("replanForPicks ignores stale responses when roundRef advances", () => {
   const { source } = locate("const replanForPicks =", "frontend");
   const replan = block(source, "const replanForPicks =", "(");
   assert.match(replan, /const round = roundRef\.current;/);
-  assert.match(replan, /if\s*\(\s*roundRef\.current\s*!==\s*round\s*\)\s*return;/);
+  assert.match(
+    replan,
+    /if\s*\(\s*roundRef\.current\s*!==\s*round\s*\)\s*return;/
+  );
 });
 
 test("publish modal guards double submit synchronously and resets fields on reopen", () => {
-  const source = read("src/features/modpack-publish/publish-modpack-modal.tsx");
-  assert.match(source, /const publishingRef = useRef\(false\);/);
-  assert.match(source, /if\s*\(\s*publishingRef\.current\s*\)\s*return;/);
-  assert.match(source, /setProjectName\(instanceName\);/);
-  assert.match(source, /setVersionNumber\(""\);/);
+  const { source: publishSource } = locate(
+    "export function useCampusPublish",
+    "frontend"
+  );
+  const handlePublish = block(publishSource, "const handlePublish =", "(");
+  assert.match(publishSource, /const publishingRef = useRef\(false\);/);
+  assert.match(
+    handlePublish,
+    /if\s*\(\s*publishingRef\.current\s*\)\s*return;/
+  );
+
+  const { source: targetSource } = locate(
+    "export function usePublishTarget",
+    "frontend"
+  );
+  const effect = enclosingCall(
+    targetSource,
+    "setProjectName(instanceName);",
+    "useEffect("
+  );
+  assert.match(effect, /setProjectName\(instanceName\);/);
+  assert.match(effect, /setVersionNumber\(""\);/);
 });
