@@ -70,6 +70,9 @@ macro_rules! instance_commands {
       crate::instance::commands::add_custom_instance_icon,
       crate::instance::commands::list_modpack_files,
       crate::instance::commands::export_modpack,
+      crate::instance::commands::delete_file,
+      crate::instance::commands::open_directory,
+      crate::instance::commands::read_screenshot,
     ] $($rest)*)
   };
 }

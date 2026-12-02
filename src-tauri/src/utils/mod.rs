@@ -73,9 +73,6 @@ macro_rules! utils_commands {
     $next!([$($acc)*
       crate::utils::commands::retrieve_memory_info,
       crate::utils::commands::extract_filename,
-      crate::utils::commands::delete_file,
-      crate::utils::commands::open_directory,
-      crate::utils::commands::read_screenshot,
       crate::utils::commands::retrieve_truetype_font_list,
       crate::utils::commands::check_service_availability,
     ] $($rest)*)

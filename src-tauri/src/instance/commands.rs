@@ -88,6 +88,7 @@ use url::Url;
 use zip::read::ZipArchive;
 
 mod create;
+mod files;
 mod loader;
 mod local_content;
 mod manage;
@@ -96,6 +97,7 @@ mod resources;
 mod worlds;
 
 pub use create::*;
+pub use files::*;
 pub use loader::*;
 pub use local_content::*;
 pub use manage::*;
