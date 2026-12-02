@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const ts = require("typescript");
-const { read, rustFn } = require("./helpers/source.cjs");
+const { locate, read, rustFn } = require("./helpers/source.cjs");
 
 function load(file, requireModule) {
   const module = { exports: {} };
@@ -175,11 +175,15 @@ test("tray requests and desktop quick launches still reach step-one backend reje
     /triggerMain\("ustbl:tray-launch-request"\)/
   );
   const handler = read("src/components/special/global-event-handler.tsx");
+  assert.match(handler, /useTrayEvents\(/);
+  assert.match(handler, /useLauncherDeepLinks\(/);
+  const tray = locate("export function useTrayEvents(", "frontend").source;
   for (const event of ["ustbl:tray-launch", "ustbl:tray-launch-request"]) {
-    assert.ok(handler.includes(`"${event}"`));
+    assert.ok(tray.includes(`"${event}"`));
   }
+  const deepLinks = locate("export function useLauncherDeepLinks(", "frontend");
   assert.match(
-    handler,
+    deepLinks.source,
     /openSharedModal\("launch", \{ instanceId: decodeId \}\)/
   );
   const modal = read("src/components/modals/launch-process-modal.tsx");
@@ -190,7 +194,9 @@ test("tray requests and desktop quick launches still reach step-one backend reje
   );
   const rust = rustFn("select_suitable_jre");
   const guard = rust.indexOf("let instance = launchable_instance(instance");
-  assert.ok(guard >= 0 && guard < rust.indexOf("load_json_async::<McClientInfo>"));
+  assert.ok(
+    guard >= 0 && guard < rust.indexOf("load_json_async::<McClientInfo>")
+  );
 });
 
 test("all five locales provide the same readable reason for button hints and backend errors", () => {
