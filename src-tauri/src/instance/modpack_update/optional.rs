@@ -28,11 +28,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-pub const OPTIONAL_FILE: &str = "optional.json";
+const OPTIONAL_FILE: &str = "optional.json";
 const SCHEMA: u32 = 1;
 
 /// `path` without a trailing `.disabled`, whatever its case.
-pub fn without_disabled_suffix(mut path: String) -> String {
+pub(super) fn without_disabled_suffix(mut path: String) -> String {
   if path.to_lowercase().ends_with(DISABLED_SUFFIX) {
     path.truncate(path.len() - DISABLED_SUFFIX.len());
   }
@@ -109,7 +109,7 @@ pub fn write(root: &Path, record: &OptionalRecord) -> io::Result<()> {
 }
 
 /// The player's picks before an instance is installed.
-pub fn write_picks(root: &Path, selected: &[String]) -> io::Result<()> {
+pub(super) fn write_picks(root: &Path, selected: &[String]) -> io::Result<()> {
   let mut selected = selected.to_vec();
   selected.sort();
   selected.dedup();
@@ -125,7 +125,10 @@ pub fn write_picks(root: &Path, selected: &[String]) -> io::Result<()> {
 
 /// The downloads of a manifest that the update engine would track and the pack
 /// author marked optional, as the install dialog offers them.
-pub fn optional_of_downloads(downloads: &[ModpackDownload], root: &Path) -> Vec<OptionalFile> {
+pub(super) fn optional_of_downloads(
+  downloads: &[ModpackDownload],
+  root: &Path,
+) -> Vec<OptionalFile> {
   table(downloads.iter().filter_map(|download| {
     // A download outside the instance is not installed, so there is nothing
     // to choose. One without a hash or size is fetched and installed.
@@ -162,7 +165,7 @@ pub fn table(entries: impl IntoIterator<Item = (String, String)>) -> Vec<Optiona
 /// Which optional files of a remote are chosen, and which of them the player
 /// has not been asked about yet.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Resolution {
+pub(super) struct Resolution {
   /// Keys of the chosen files.
   pub selected: BTreeSet<String>,
   /// Files the installed version did not have (all of them on a fresh

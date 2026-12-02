@@ -22,7 +22,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-pub const IGNORES_FILE: &str = "ignores.json";
+pub(super) const IGNORES_FILE: &str = "ignores.json";
 const SCHEMA: u32 = 2;
 
 /// The record's name relative to the instance, as the update transaction
@@ -184,7 +184,7 @@ fn canonical(entry: &IgnoreEntry) -> IgnoreEntry {
 }
 
 /// Sort, and join ranges that overlap or touch.
-pub fn merge_regions(mut regions: Vec<Region>) -> Vec<Region> {
+fn merge_regions(mut regions: Vec<Region>) -> Vec<Region> {
   regions.sort();
   let mut merged: Vec<Region> = Vec::new();
   for region in regions {
@@ -214,7 +214,7 @@ pub fn read_valid(root: &Path, baseline: &ModpackBaseline) -> Ignores {
   read(root).validated(baseline)
 }
 
-pub fn read_valid_for_release(
+pub(super) fn read_valid_for_release(
   root: &Path,
   baseline: &ModpackBaseline,
   release: &Release,
@@ -255,12 +255,12 @@ pub fn covers(regions: &[Region], start: usize, end: usize) -> bool {
 }
 
 /// Whether one change of the file is ignored.
-pub fn is_ignored(entry: &IgnoreEntry, edit: &Edit) -> bool {
+pub(super) fn is_ignored(entry: &IgnoreEntry, edit: &Edit) -> bool {
   entry.whole || covers(&entry.regions, edit.start, edit.end)
 }
 
 /// Whether every change is ignored; no change at all counts.
-pub fn all_ignored(entry: &IgnoreEntry, changes: &[Edit]) -> bool {
+pub(super) fn all_ignored(entry: &IgnoreEntry, changes: &[Edit]) -> bool {
   changes.iter().all(|edit| is_ignored(entry, edit))
 }
 
@@ -271,13 +271,13 @@ fn touches(region: &Region, start: usize, end: usize) -> bool {
 }
 
 /// Add a range, joining it with those it overlaps or meets.
-pub fn add_region(regions: &mut Vec<Region>, region: Region) {
+fn add_region(regions: &mut Vec<Region>, region: Region) {
   regions.push(region);
   *regions = merge_regions(std::mem::take(regions));
 }
 
 /// Remove exactly this range. Returns whether it was there.
-pub fn remove_region(regions: &mut Vec<Region>, region: Region) -> bool {
+fn remove_region(regions: &mut Vec<Region>, region: Region) -> bool {
   let before = regions.len();
   regions.retain(|known| *known != region);
   regions.len() != before
@@ -286,7 +286,7 @@ pub fn remove_region(regions: &mut Vec<Region>, region: Region) -> bool {
 /// An update consumes every managed-file record: its ignored changes were
 /// restored, or the file left management. Added-file records are handled by
 /// the release and disk rules in `plan_update`.
-pub fn after_update(prev: &Ignores) -> Ignores {
+fn after_update(prev: &Ignores) -> Ignores {
   Ignores {
     schema: SCHEMA,
     files: BTreeMap::new(),
@@ -296,7 +296,7 @@ pub fn after_update(prev: &Ignores) -> Ignores {
 
 /// The ignores an update leaves behind, or `None` when the stored file stays
 /// as it is.
-pub fn plan_update(
+pub(super) fn plan_update(
   root: &Path,
   prepared: &Prepared,
   remote: &RemoteModpack,
@@ -328,7 +328,7 @@ pub fn plan_update(
 
 /// How many lines the raw text has beyond its normalized form (a stripped
 /// `.properties` header). The merge counts raw lines.
-pub fn merge_line_shift(path: &str, base: &[u8]) -> usize {
+fn merge_line_shift(path: &str, base: &[u8]) -> usize {
   let Ok(raw) = std::str::from_utf8(base) else {
     return 0;
   };
@@ -342,14 +342,14 @@ pub fn merge_line_shift(path: &str, base: &[u8]) -> usize {
 }
 
 /// The lines of the normalized text of `bytes`, if it is such a text.
-pub fn normalized_lines(path: &str, bytes: &[u8]) -> Option<Vec<String>> {
+fn normalized_lines(path: &str, bytes: &[u8]) -> Option<Vec<String>> {
   text::normalize_text(path, bytes).map(|text| lines_of(&text))
 }
 
 /// Restore the ignored edits in memory, leaving every other local edit alone.
 /// The returned bytes use the same rendering as the text merge: normalized
 /// lines, a final newline, and the local file's dominant line-ending style.
-pub fn restored_local(
+pub(super) fn restored_local(
   root: &Path,
   path: &str,
   entry: &IgnoreEntry,
@@ -489,7 +489,7 @@ pub fn add(
 
 /// Keep a file the player added as the player's own. The path is the enabled
 /// name; the caller has checked it is currently an added file.
-pub fn add_added(
+pub(super) fn add_added(
   root: &Path,
   baseline: &ModpackBaseline,
   release: &Release,
@@ -634,7 +634,7 @@ pub fn list(root: &Path, baseline: &ModpackBaseline) -> Vec<IgnoredItem> {
   list_from(root, read_valid(root, baseline))
 }
 
-pub fn list_for_release(
+pub(super) fn list_for_release(
   root: &Path,
   baseline: &ModpackBaseline,
   release: &Release,

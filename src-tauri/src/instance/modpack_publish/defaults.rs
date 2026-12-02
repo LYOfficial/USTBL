@@ -42,7 +42,7 @@ impl PublishDefaults {
   }
 }
 
-pub fn normalize_disk_files(all: &[String]) -> Vec<DiskFile> {
+fn normalize_disk_files(all: &[String]) -> Vec<DiskFile> {
   let mut files: HashMap<String, DiskFile> = HashMap::new();
   let mut order = Vec::new();
   for path in all {

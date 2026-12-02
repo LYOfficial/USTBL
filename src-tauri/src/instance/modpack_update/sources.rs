@@ -119,7 +119,7 @@ fn loader_matches(listed: Option<&str>, wanted: ModLoaderType) -> bool {
 /// release channel; nothing newer than the current file means nothing to do.
 /// Files flagged `update_excluded` (Modrinth additional files, CurseForge server
 /// packs) are not candidates.
-pub fn select_update(
+fn select_update(
   items: Vec<OtherResourceFileInfo>,
   loader: ModLoaderType,
   current_id: &str,
@@ -171,7 +171,7 @@ pub async fn campus_base_remote(
 
 /// The newest version of the followed line, or `None` when there is nothing
 /// newer than the current one. Cheap: no archive is downloaded.
-pub async fn latest_version(
+pub(super) async fn latest_version(
   app: &AppHandle,
   origin: &InstanceOrigin,
 ) -> USTBLResult<Option<LatestVersion>> {
@@ -239,7 +239,7 @@ async fn platform_latest(
 /// Fetch whatever the new version needs to be described file by file. The
 /// parsed result is cached per version under the update folder, so a plan and
 /// the apply right after it resolve the remote only once.
-pub async fn resolve_remote(
+pub(super) async fn resolve_remote(
   app: &AppHandle,
   origin: &InstanceOrigin,
   root: &Path,

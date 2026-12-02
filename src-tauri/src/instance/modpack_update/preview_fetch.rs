@@ -32,7 +32,7 @@ const MAX_MANIFEST_BYTES: u64 = 32 * 1024 * 1024;
 /// not the keys the mapping derives from it: those depend on the instance.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ListingCache {
+struct ListingCache {
   schema: u32,
   platform: OriginPlatform,
   version_id: String,
@@ -80,7 +80,7 @@ fn write_listing_cache(root: &Path, cache: &ListingCache) -> std::io::Result<()>
 /// and SHA-1 of its archive. Not for a fresh instance, a campus pack, or a
 /// version whose full remote or archive is already on this machine (those are
 /// exact and cost no download).
-pub fn range_target(
+pub(super) fn range_target(
   origin: &InstanceOrigin,
   root: &Path,
   latest: &LatestVersion,
@@ -104,7 +104,7 @@ pub fn range_target(
 }
 
 /// The listing and the manifest of an archive, from the cache when it has them.
-pub async fn listing_and_manifest(
+async fn listing_and_manifest(
   source: &dyn RangeSource,
   root: &Path,
   platform: OriginPlatform,
@@ -155,7 +155,7 @@ pub async fn listing_and_manifest(
 
 /// One entry of the archive a range preview listed, read again through byte
 /// ranges (the listing comes from the cache when it is still there).
-pub async fn read_listed_entry(
+pub(super) async fn read_listed_entry(
   app: &AppHandle,
   root: &Path,
   range: &RangeArchive,
@@ -186,7 +186,7 @@ pub async fn read_listed_entry(
 /// Plan the update of a platform pack without downloading its archive.
 /// `None` means the preview is not available or failed; the caller then
 /// downloads the archive and plans from it.
-pub async fn plan_by_ranges(
+pub(super) async fn plan_by_ranges(
   app: &AppHandle,
   origin: &InstanceOrigin,
   root: &Path,

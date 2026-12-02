@@ -101,7 +101,7 @@ pub fn edits(old: &[String], new: &[String]) -> Vec<Edit> {
 /// Diff two texts already split into lines, grouping changes whose context
 /// would touch into one hunk.
 #[cfg(test)]
-pub fn unified_diff(old: &[String], new: &[String], context: usize) -> Vec<DiffHunk> {
+fn unified_diff(old: &[String], new: &[String], context: usize) -> Vec<DiffHunk> {
   unified_diff_hiding(old, new, context, &|_| false)
 }
 

@@ -247,7 +247,7 @@ pub use crate::instance::modpack_core::published::PreviousRelease;
 /// The files and rules the line's current release lists, so the publish dialog
 /// starts from them. `None` when the project has no release on this line; any
 /// other failure is an error, since publishing on top of a guess would lose rules.
-pub async fn fetch_campus_modpack_previous_release(
+async fn fetch_campus_modpack_previous_release(
   app: AppHandle,
   instance_id: String,
   project: String,

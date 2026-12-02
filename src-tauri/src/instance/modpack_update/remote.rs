@@ -21,7 +21,7 @@ use std::sync::{Arc, OnceLock};
 
 /// The shape check shared by manifest files and rules (`safe_relative`),
 /// reported as an invalid remote.
-pub fn safe_relative_path(path: &str) -> USTBLResult<PathBuf> {
+pub(super) fn safe_relative_path(path: &str) -> USTBLResult<PathBuf> {
   safe_relative(path)
     .map(PathBuf::from)
     .map_err(|_| InstanceError::ModpackUpdateRemoteInvalid.into())
@@ -96,7 +96,7 @@ pub struct RemoteFile {
 pub use crate::instance::modpack_core::rules::{RemoteRule, RuleKind, RuleState};
 
 /// The most rules one manifest may carry.
-pub const MAX_MANIFEST_RULES: usize = 2000;
+const MAX_MANIFEST_RULES: usize = 2000;
 
 /// What it takes to rebuild a component profile on an instance that has none:
 /// the declared chain and the files the pack ships itself.

@@ -108,7 +108,7 @@ pub fn classify(
 }
 /// Paths the player ignored: records of managed files and of added files, in
 /// the form the tree lists them. Empty without a baseline.
-pub fn locally_ignored(root: &Path, baseline: Option<&ModpackBaseline>) -> HashSet<String> {
+pub(super) fn locally_ignored(root: &Path, baseline: Option<&ModpackBaseline>) -> HashSet<String> {
   let Some(baseline) = baseline else {
     return HashSet::new();
   };

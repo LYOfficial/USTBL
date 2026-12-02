@@ -1734,7 +1734,7 @@ fn emit_finished(
 /// Counts what was handed to the HTTP stack, so it runs slightly ahead of what
 /// the server has taken; a chunk that fails is taken back out.
 #[derive(Debug)]
-pub struct SentBytes {
+struct SentBytes {
   total: u64,
   sent: AtomicU64,
 }

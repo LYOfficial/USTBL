@@ -17,7 +17,7 @@ const MAX_MANIFEST_BYTES: u64 = 32 * 1024 * 1024;
 
 /// Read the manifest out of an archive through byte ranges, without
 /// downloading it.
-pub async fn manifest_by_ranges(source: &dyn RangeSource) -> USTBLResult<ManifestBox> {
+async fn manifest_by_ranges(source: &dyn RangeSource) -> USTBLResult<ManifestBox> {
   let listing = read_listing(source).await?;
   for name in PLATFORM_MANIFEST_ENTRIES {
     let Some(entry) = listing.find(name) else {

@@ -115,7 +115,7 @@ pub enum ConflictChoice {
 /// the key of whichever variant is on disk. Only the tests use it directly;
 /// the decision function of `decide.rs` encodes the same rows.
 #[cfg(test)]
-pub fn ship_managed(path: &str, b: &FileKey, r: &FileKey, local_key: Option<&FileKey>) -> Diff {
+fn ship_managed(path: &str, b: &FileKey, r: &FileKey, local_key: Option<&FileKey>) -> Diff {
   let mut diff = Diff::default();
   let conflict = |kind| Conflict {
     path: path.to_string(),
@@ -248,7 +248,7 @@ pub fn collect_local_states(
 }
 
 /// The on-disk state of one relative path.
-pub fn scan_path(root: &Path, path: &str) -> io::Result<LocalState> {
+pub(super) fn scan_path(root: &Path, path: &str) -> io::Result<LocalState> {
   let file = root.join(path);
   let enabled = if file.is_file() {
     let (sha1, size) = hash_file(&file).rooted(root)?;

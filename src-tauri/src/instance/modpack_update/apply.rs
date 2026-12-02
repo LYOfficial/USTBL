@@ -645,7 +645,7 @@ fn finish_cleanup(root: &Path, keep_backup: bool) {
 }
 
 /// Whether the previous update can still be rolled back.
-pub fn can_roll_back_last(root: &Path) -> bool {
+pub(super) fn can_roll_back_last(root: &Path) -> bool {
   fs::read(last_backup_dir(root).join(LAST_JOURNAL_NAME))
     .ok()
     .and_then(|bytes| serde_json::from_slice::<Journal>(&bytes).ok())
@@ -656,12 +656,12 @@ pub fn can_roll_back_last(root: &Path) -> bool {
 /// player changed since then are overwritten, so callers confirm first. The
 /// backup is spent afterwards; returns whether there was one.
 #[cfg_attr(not(test), allow(dead_code))]
-pub fn roll_back_last(root: &Path) -> USTBLResult<bool> {
+fn roll_back_last(root: &Path) -> USTBLResult<bool> {
   roll_back_last_checked(root, || Ok(()))
 }
 
 /// [`roll_back_last`], running `check` once the update guard is held.
-pub fn roll_back_last_checked(
+pub(super) fn roll_back_last_checked(
   root: &Path,
   check: impl FnOnce() -> USTBLResult<()>,
 ) -> USTBLResult<bool> {
@@ -687,7 +687,7 @@ pub fn roll_back_last_checked(
 
 /// Hold the update guard for the whole unlink. Committed journals never block it;
 /// a mid-flight journal without the target origin does.
-pub fn ensure_unlink_safe(root: &Path) -> USTBLResult<UpdateGuard> {
+pub(super) fn ensure_unlink_safe(root: &Path) -> USTBLResult<UpdateGuard> {
   let guard = UpdateGuard::acquire(root)?;
   if let Some(journal) = read_journal(root).map_err(io_error)? {
     if journal.state == JournalState::Committing && !origin_has_committed(root, &journal) {
@@ -703,7 +703,7 @@ pub fn recover(root: &Path) -> USTBLResult<Recovery> {
 }
 
 /// [`recover`], running `check` once the update guard is held.
-pub fn recover_checked(
+pub(super) fn recover_checked(
   root: &Path,
   check: impl FnOnce() -> USTBLResult<()>,
 ) -> USTBLResult<Recovery> {
@@ -889,7 +889,7 @@ fn read_entries(
 /// archive are read through a single open archive and never touch the disk;
 /// other sources are staged under `scratch` and read back, which the caller
 /// cleans up.
-pub async fn read_remote_files(
+pub(super) async fn read_remote_files(
   env: &dyn UpdateEnv,
   scratch: &Path,
   files: &[&RemoteFile],
@@ -950,7 +950,7 @@ pub async fn read_remote_files(
 
 /// Tell every pack session which of its files are about to be fetched, so it
 /// can locate just those.
-pub async fn prepare_packs(files: &[&RemoteFile]) -> USTBLResult<()> {
+pub(super) async fn prepare_packs(files: &[&RemoteFile]) -> USTBLResult<()> {
   for (session, wanted) in pack_wanted(files) {
     let locating = Instant::now();
     let result = session.prepare(&wanted).await;
@@ -967,7 +967,9 @@ pub async fn prepare_packs(files: &[&RemoteFile]) -> USTBLResult<()> {
 
 /// The sha1s of `files` per pack session, sorted and deduplicated. Owned, so
 /// a locate can start before the hashing it runs next to finishes.
-pub fn pack_wanted(files: &[&RemoteFile]) -> Vec<(std::sync::Arc<PackSession>, Vec<String>)> {
+pub(super) fn pack_wanted(
+  files: &[&RemoteFile],
+) -> Vec<(std::sync::Arc<PackSession>, Vec<String>)> {
   let mut packs = pack_sessions(files);
   for (_, wanted) in &mut packs {
     wanted.sort();
@@ -978,7 +980,7 @@ pub fn pack_wanted(files: &[&RemoteFile]) -> Vec<(std::sync::Arc<PackSession>, V
 
 /// Mark the locate's own failure: a locate that runs next to the hashing and
 /// comparison has to tell its error apart from theirs.
-pub fn wrap_locate(error: crate::error::USTBLError) -> crate::error::USTBLError {
+pub(super) fn wrap_locate(error: crate::error::USTBLError) -> crate::error::USTBLError {
   log::warn!("modpack pack locate failed: {error:?}");
   // Preserve actionable domain errors (not latest, missing packs, etc.).
   if error.0.starts_with("MODPACK_UPDATE_") {
@@ -1063,7 +1065,7 @@ async fn stage_file(env: &dyn UpdateEnv, dest: PathBuf, file: &RemoteFile) -> US
   Ok(())
 }
 
-pub async fn materialize_remote_file(
+pub(super) async fn materialize_remote_file(
   env: &dyn UpdateEnv,
   dest: PathBuf,
   file: &RemoteFile,

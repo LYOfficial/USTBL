@@ -159,7 +159,10 @@ pub(super) fn hash_zip_entry(
 /// Paths that differ only in case land on the same file on Windows. When they
 /// carry the same content (GTNH 2.8.4 ships four such pairs) one of them is
 /// kept; when the content differs both stay and `validate` refuses the pack.
-pub fn merge_files(downloads: Vec<RemoteFile>, overrides: Vec<RemoteFile>) -> Vec<RemoteFile> {
+pub(super) fn merge_files(
+  downloads: Vec<RemoteFile>,
+  overrides: Vec<RemoteFile>,
+) -> Vec<RemoteFile> {
   let mut by_path = BTreeMap::new();
   for file in downloads.into_iter().chain(overrides) {
     by_path.insert(file.path.clone(), file);

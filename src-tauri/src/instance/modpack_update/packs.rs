@@ -24,7 +24,7 @@ use tauri::{AppHandle, Manager};
 use tokio::io::AsyncWriteExt;
 
 pub const STORED: u16 = 0;
-pub const DEFLATED: u16 = 8;
+pub(super) const DEFLATED: u16 = 8;
 
 const CODE_NOT_LATEST: &str = "NOT_LATEST";
 /// Transient failures (network, 5xx) are retried this many times in total.
@@ -45,10 +45,10 @@ fn retry_delay(attempt: usize) -> Duration {
 /// Two entries in one pack are read with a single Range request when the gap
 /// between them is at most this many bytes. Set to 0 to read every entry on
 /// its own, the way the launcher always did, for a before/after comparison.
-pub const MERGE_GAP: u64 = 64 * 1024;
+pub(super) const MERGE_GAP: u64 = 64 * 1024;
 /// A merged read never spans more than this many bytes of the pack.
 /// Set to 0 to disable merging.
-pub const MERGE_SPAN: u64 = 8 * 1024 * 1024;
+const MERGE_SPAN: u64 = 8 * 1024 * 1024;
 
 /// Where and how to fetch one pack. `headers` must be sent verbatim.
 #[derive(Debug, Clone, Deserialize)]
@@ -583,7 +583,7 @@ fn decode_entry(raw: &Path, entry: &EntryLocation, dest: &Path) -> USTBLResult<(
 
 // ---- the real transport -------------------------------------------------------
 
-pub struct AppTransport {
+pub(super) struct AppTransport {
   app: AppHandle,
 }
 

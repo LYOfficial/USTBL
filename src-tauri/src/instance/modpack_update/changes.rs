@@ -55,7 +55,7 @@ fn suggested_of(listed: &[SuggestedEntry]) -> Vec<defaults::SuggestedEntry> {
 ///   also adds line diffs. They are never counted.
 /// - Files on disk that the release does not list are added; whether they
 ///   would be published decides `Added` against `AddedExcluded`.
-pub async fn compute_changes(
+pub(super) async fn compute_changes(
   root: &Path,
   baseline: &ModpackBaseline,
   release: &Release,
@@ -160,7 +160,7 @@ pub async fn count(root: &Path, baseline: &ModpackBaseline) -> USTBLResult<usize
 
 /// Keep an added file as the player's own. The file must currently be listed
 /// as added (or added-but-excluded), otherwise the request is stale.
-pub async fn ignore_added_file(
+pub(super) async fn ignore_added_file(
   root: &Path,
   baseline: &ModpackBaseline,
   release: &Release,

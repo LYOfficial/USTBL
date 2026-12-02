@@ -9,8 +9,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-pub const RELEASE_FILE_NAME: &str = "release.json";
-pub const RELEASE_SCHEMA: u32 = 1;
+const RELEASE_FILE_NAME: &str = "release.json";
+pub(super) const RELEASE_SCHEMA: u32 = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -157,7 +157,7 @@ pub fn remove(root: &Path) -> io::Result<()> {
 /// The flag is set when the saved record is missing or belongs to another
 /// version, so the list is rebuilt from the baseline (managed entries only, no
 /// rules and no first-install flags).
-pub fn release_for(root: &Path, baseline: &ModpackBaseline) -> (Release, bool) {
+pub(super) fn release_for(root: &Path, baseline: &ModpackBaseline) -> (Release, bool) {
   let version_id = &baseline.origin.version_id;
   match read(root).filter(|release| release.version_id == *version_id) {
     Some(release) => (release, false),

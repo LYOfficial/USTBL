@@ -117,7 +117,7 @@ pub struct VerifiedPack {
 /// `verify_pack` before it is used, and that read yields the hash. (Hashing
 /// the bytes as they are written does not work: `ZipWriter` seeks back to
 /// patch each entry's local header once its data is written.)
-pub fn build_pack(objects: &[PackObject], dest: &Path, root: &Path) -> USTBLResult<()> {
+pub(super) fn build_pack(objects: &[PackObject], dest: &Path, root: &Path) -> USTBLResult<()> {
   let mut ordered: Vec<&PackObject> = objects.iter().collect();
   ordered.sort_by(|a, b| a.sha1.cmp(&b.sha1));
   for object in &ordered {
@@ -173,7 +173,7 @@ pub fn build_pack(objects: &[PackObject], dest: &Path, root: &Path) -> USTBLResu
 /// Build the pack again for an upload resumed after its pack went missing.
 /// It has to come out as the pack the platform was promised; one that does
 /// not is removed again. The result has passed `verify_pack`.
-pub fn rebuild_pack(
+pub(super) fn rebuild_pack(
   objects: &[PackObject],
   dest: &Path,
   expected_sha1: &str,
@@ -200,7 +200,7 @@ static VERIFIED_PACKS: LazyLock<Mutex<HashMap<PathBuf, (u64, SystemTime)>>> =
 
 /// Remember that this process verified the pack at `path` with this size and
 /// modification time.
-pub fn mark_verified(path: &Path, size: u64, modified: SystemTime) {
+pub(super) fn mark_verified(path: &Path, size: u64, modified: SystemTime) {
   if let Ok(mut packs) = VERIFIED_PACKS.lock() {
     packs.insert(path.to_path_buf(), (size, modified));
   }
@@ -209,7 +209,7 @@ pub fn mark_verified(path: &Path, size: u64, modified: SystemTime) {
 /// Whether the file at `path` is still exactly what this process verified:
 /// same size, same modification time. A missing entry (a pack from an
 /// earlier run) or any change answers no.
-pub fn is_verified(path: &Path) -> bool {
+pub(super) fn is_verified(path: &Path) -> bool {
   let Ok(meta) = std::fs::metadata(path) else {
     return false;
   };

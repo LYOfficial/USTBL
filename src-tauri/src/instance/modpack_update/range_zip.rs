@@ -27,7 +27,7 @@ use url::Url;
 /// central directory record is at most 22 bytes plus a 65535 byte comment; the
 /// rest of this is room for the zip64 records and, for small archives, the
 /// whole central directory.
-pub const TAIL_READ: u64 = 128 * 1024;
+const TAIL_READ: u64 = 128 * 1024;
 
 /// Compressed bytes requested at a time while an entry is streamed.
 const CHUNK: u64 = 4 * 1024 * 1024;
@@ -80,7 +80,7 @@ pub struct Tail {
 
 /// Where the bytes of an archive come from.
 #[async_trait]
-pub trait RangeSource: Send + Sync {
+pub(super) trait RangeSource: Send + Sync {
   /// The last `len` bytes, or all of them for a shorter object.
   async fn tail(&self, len: u64) -> RangeResult<Tail>;
   /// Exactly `len` bytes at `offset`. Reading past the end is an error.
@@ -90,7 +90,7 @@ pub trait RangeSource: Send + Sync {
 // ---- local file --------------------------------------------------------------
 
 /// A file on disk, for an archive that was downloaded already.
-pub struct LocalSource {
+pub(super) struct LocalSource {
   path: std::path::PathBuf,
 }
 
@@ -156,7 +156,7 @@ fn parse_content_range(value: &str) -> Option<(u64, u64, u64)> {
 /// An archive behind one or more equivalent URLs. The first URL that answers a
 /// Range request properly is used from then on; the rest are only tried while
 /// none has.
-pub struct HttpSource {
+pub(super) struct HttpSource {
   client: reqwest::Client,
   urls: Vec<Url>,
   state: Mutex<HttpState>,
@@ -344,7 +344,7 @@ impl RangeSource for HttpSource {
 /// One entry of the central directory, as the archive states it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ZipEntry {
+pub(super) struct ZipEntry {
   pub name: String,
   pub crc32: u32,
   pub size: u64,
@@ -381,7 +381,7 @@ impl ZipEntry {
 /// Everything the central directory says about an archive.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ZipListing {
+pub(super) struct ZipListing {
   /// Length of the whole archive.
   pub total_len: u64,
   /// Where the central directory starts; entry data ends before it.

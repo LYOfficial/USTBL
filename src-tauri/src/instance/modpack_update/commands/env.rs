@@ -7,7 +7,7 @@ pub(super) const PROGRESS_EVENT: &str = "modpack-update:progress";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct UpdateOutcome {
+pub(super) struct UpdateOutcome {
   pub version_id: String,
   /// Forge-family loaders still need `finish_mod_loader_install` before the
   /// instance can start.

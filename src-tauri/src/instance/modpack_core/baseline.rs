@@ -23,7 +23,7 @@ use std::io::Read;
 use std::path::Path;
 
 pub const BASELINE_FILE_NAME: &str = "ustbl-modpack-baseline.json";
-pub const BASELINE_SCHEMA: u32 = 1;
+const BASELINE_SCHEMA: u32 = 1;
 
 #[derive(Debug, PartialEq, Eq, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -247,9 +247,7 @@ pub struct ComponentRef {
 
 /// Canonical form of a component chain: sorted by uid, one entry per uid (the
 /// last one wins), so equal chains compare equal whatever order they were listed in.
-pub fn canonical_components(
-  components: impl IntoIterator<Item = ComponentRef>,
-) -> Vec<ComponentRef> {
+fn canonical_components(components: impl IntoIterator<Item = ComponentRef>) -> Vec<ComponentRef> {
   let by_uid: BTreeMap<String, ComponentRef> = components
     .into_iter()
     .map(|component| (component.uid.clone(), component))
@@ -323,7 +321,7 @@ impl ContentHashFile {
 /// Content hash over the loader, the optional component chain, the publish
 /// rules and every managed file, independent of the order the files were
 /// listed in.
-pub fn compute_content_hash(
+fn compute_content_hash(
   loader: &BaselineLoader,
   components: Option<&Value>,
   files: &[BaselineFile],

@@ -35,7 +35,7 @@ pub enum TextMergeError {
 /// The middle of the file is matched with a full `(n + 1) * (m + 1)` LCS
 /// matrix. Above this many cells the matrix is not allocated: the pair is
 /// treated as one whole-range replacement. Same budget as `text_diff`.
-pub const MAX_MATCH_CELLS: usize = 4_000_000;
+const MAX_MATCH_CELLS: usize = 4_000_000;
 
 /// Return the line-level conflicts while keeping the local file as the
 /// fallback result. The caller may replace selected hunks with remote lines.
@@ -343,7 +343,7 @@ fn three_way_with_budget(
 
 /// Merge while replacing only the selected conflict hunks with the remote
 /// side. Unselected hunks keep the local side.
-pub fn three_way_with_choices(
+fn three_way_with_choices(
   base: &[String],
   local: &[String],
   remote: &[String],

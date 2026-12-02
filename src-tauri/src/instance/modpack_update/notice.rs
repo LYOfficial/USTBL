@@ -12,7 +12,7 @@ use std::path::PathBuf;
 const NOTICE_FILE: &str = "update-notice.json";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct UpdateNotice {
+pub(super) struct UpdateNotice {
   #[serde(rename = "versionId")]
   pub version_id: String,
 }
@@ -23,7 +23,7 @@ fn notice_path(instance_dir: &std::path::Path) -> PathBuf {
 
 /// Read the version id the launcher already announced for this instance.
 /// Returns `None` when no notice was recorded yet or the file is unreadable.
-pub fn read_update_notice(instance_dir: &std::path::Path) -> Option<UpdateNotice> {
+pub(super) fn read_update_notice(instance_dir: &std::path::Path) -> Option<UpdateNotice> {
   let path = notice_path(instance_dir);
   super::ensure_path(instance_dir, &path).ok()?;
   let data = fs::read_to_string(path).ok()?;
@@ -31,7 +31,7 @@ pub fn read_update_notice(instance_dir: &std::path::Path) -> Option<UpdateNotice
 }
 
 /// Record that the launcher announced `version_id` for this instance.
-pub fn write_update_notice(
+pub(super) fn write_update_notice(
   instance_dir: &std::path::Path,
   notice: &UpdateNotice,
 ) -> USTBLResult<()> {

@@ -49,7 +49,7 @@ const MAX_ROUNDS: usize = 8;
 /// The files of the archive's override directories, by instance path. The
 /// listing's counterpart of `list_override_entries`: later layers replace
 /// earlier ones, launcher metadata is skipped, and symlinks and files in the\r\n/// update state directory are an error.
-pub fn override_entries(
+fn override_entries(
   listing: &ZipListing,
   overrides_paths: &[String],
   instance_name: &str,
@@ -82,7 +82,7 @@ pub fn override_entries(
 /// every local candidate. Forty hex digits like a real SHA-1, derived from
 /// what the central directory says, so the same entry gets the same key
 /// whenever it is read.
-pub fn synthetic_key(path: &str, crc32: u32, size: u64) -> FileKey {
+fn synthetic_key(path: &str, crc32: u32, size: u64) -> FileKey {
   let mut hasher = Sha1::new();
   hasher.update(b"ustbl-preview\0");
   hasher.update(path.as_bytes());
@@ -118,7 +118,7 @@ fn probe(path: &Path, size: u64) -> Option<(String, u32)> {
 
 /// What the mapping decided for one override entry.
 #[derive(Debug, PartialEq, Eq)]
-pub enum Mapped {
+enum Mapped {
   /// The entry is this exact content.
   Same(FileKey),
   /// It may be the baseline's content and nothing local can say so: the
@@ -181,7 +181,7 @@ fn map_entry(
 /// Describe the version a listing stands for, the preview counterpart of
 /// `remote_from_archive`. Fetches content only for entries the mapping cannot
 /// settle from local state.
-pub async fn preview_remote(
+async fn preview_remote(
   facts: ArchiveFacts,
   latest: &LatestVersion,
   listing: &ZipListing,
@@ -241,7 +241,7 @@ pub async fn preview_remote(
 }
 
 /// A comparison against a preview remote.
-pub struct PreviewRun {
+pub(super) struct PreviewRun {
   pub prepared: Prepared,
   pub remote: RemoteModpack,
   pub loader_change: Option<LoaderChange>,
@@ -251,7 +251,7 @@ pub struct PreviewRun {
 /// it with a full one. Conflicting text files need their content to merge: it
 /// is read through `source`, the file gets its real key, and the comparison
 /// runs again before the merge starts.
-pub async fn run_preview(
+async fn run_preview(
   root: &Path,
   baseline: &ModpackBaseline,
   mut remote: RemoteModpack,
@@ -330,7 +330,7 @@ pub async fn run_preview(
 /// choice and plan the update: the same steps whether the bytes are read by
 /// ranges or from the archive on disk.
 #[allow(clippy::too_many_arguments)]
-pub async fn preview_from_listing(
+pub(super) async fn preview_from_listing(
   facts: ArchiveFacts,
   latest: &LatestVersion,
   listing: &ZipListing,

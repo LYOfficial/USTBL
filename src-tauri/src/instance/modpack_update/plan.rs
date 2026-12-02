@@ -44,7 +44,7 @@ pub(crate) fn scan_cache() -> &'static Mutex<LocalScanCache> {
   &SCAN_CACHE
 }
 
-pub type ConflictSources = BTreeMap<String, (Vec<u8>, Vec<u8>, Vec<u8>)>;
+type ConflictSources = BTreeMap<String, (Vec<u8>, Vec<u8>, Vec<u8>)>;
 
 pub struct Prepared {
   pub diff: Diff,
@@ -107,7 +107,7 @@ fn baseline_map(baseline: &ModpackBaseline) -> BTreeMap<String, BaselineFile> {
     .collect()
 }
 
-pub fn plan_hash(
+pub(super) fn plan_hash(
   remote: &RemoteModpack,
   diff: &Diff,
   next_baseline: &[BaselineFile],
@@ -135,7 +135,7 @@ pub fn plan_hash(
 
 /// What an update does about the component profile of the instance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ComponentAction {
+pub(super) enum ComponentAction {
   /// Leave the profile as it is (and switch the loader, if it changed).
   Keep,
   /// Rebuild the profile from the new version's component pack inside the
@@ -158,7 +158,7 @@ fn minecraft_version(chain: &[ComponentRef]) -> Option<&str> {
 ///
 /// It does not depend on whether the instance is `fresh`: a fresh instance's
 /// baseline has no fingerprint, so a pack always differs from it.
-pub fn components_changed(baseline: &ModpackBaseline, remote: &RemoteModpack) -> bool {
+fn components_changed(baseline: &ModpackBaseline, remote: &RemoteModpack) -> bool {
   let Some(pack) = &remote.component_pack else {
     return false;
   };
@@ -179,7 +179,7 @@ pub fn components_changed(baseline: &ModpackBaseline, remote: &RemoteModpack) ->
 /// anything else needs a reinstall. Within the same Minecraft version, a pack
 /// that differs from the recorded one (patches, local libraries, the launch
 /// arguments of `instance.cfg`, or the loader) is rebuilt in place.
-pub fn component_action(
+pub(super) fn component_action(
   baseline: &ModpackBaseline,
   remote: &RemoteModpack,
   fresh: bool,
@@ -212,7 +212,11 @@ pub fn component_action(
 }
 
 /// Whether the new version needs a clean install instead of an in-place update.
-pub fn requires_reinstall(baseline: &ModpackBaseline, remote: &RemoteModpack, fresh: bool) -> bool {
+pub(super) fn requires_reinstall(
+  baseline: &ModpackBaseline,
+  remote: &RemoteModpack,
+  fresh: bool,
+) -> bool {
   component_action(baseline, remote, fresh) == ComponentAction::Reinstall
 }
 
@@ -311,7 +315,7 @@ pub fn component_changes(
 
 /// The fingerprint to record in the baseline an update writes: the new pack's
 /// when the profile is rebuilt, the recorded one otherwise.
-pub fn next_component_fingerprint(
+pub(super) fn next_component_fingerprint(
   baseline: &ModpackBaseline,
   remote: &RemoteModpack,
   action: ComponentAction,
@@ -325,7 +329,10 @@ pub fn next_component_fingerprint(
 /// How many local changes the instance shows: managed files that differ from
 /// the release it matched (a file the player switched off counts) plus files
 /// added to the content directories. The same decision as the change list.
-pub async fn count_local_changes(root: &Path, baseline: &ModpackBaseline) -> USTBLResult<usize> {
+pub(super) async fn count_local_changes(
+  root: &Path,
+  baseline: &ModpackBaseline,
+) -> USTBLResult<usize> {
   super::changes::count(root, baseline).await
 }
 
@@ -340,7 +347,7 @@ pub use crate::instance::modpack_core::local_change::{LocalChange, LocalChangeKi
 /// files that only differ in normalized-away noise are not changes. With
 /// `with_diff` each modified text file carries its line diff. Dormant entries
 /// are never changes.
-pub async fn local_changes(
+pub(super) async fn local_changes(
   root: &Path,
   baseline: &ModpackBaseline,
   with_diff: bool,
@@ -498,7 +505,7 @@ pub async fn local_changes(
 /// available. Remote bytes are supplied by the caller because their source may
 /// be an archive, a campus pack, or a download.
 #[cfg(test)]
-pub async fn prepare_with_contents(
+pub(super) async fn prepare_with_contents(
   root: &Path,
   baseline: &ModpackBaseline,
   remote: &RemoteModpack,
@@ -705,7 +712,7 @@ fn find_folded_matches(
 
 /// How `compare` decides one path: the baseline entry, the possibly restored
 /// local state, the remote's policy and the local ignores.
-pub struct DecisionContext<'a> {
+struct DecisionContext<'a> {
   pub remote: &'a RemoteModpack,
   pub ignores: &'a Ignores,
 }

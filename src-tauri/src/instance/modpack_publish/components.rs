@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 /// `instance.cfg` keys that shape how the profile launches. Everything else
 /// (java location, play time, commands to run around the game) is machine or
 /// player state and is never published.
-pub const PUBLISHED_CFG_KEYS: [&str; 10] = [
+const PUBLISHED_CFG_KEYS: [&str; 10] = [
   "InstanceType",
   "name",
   "notes",
@@ -39,13 +39,13 @@ const MAX_CFG_VALUE: usize = 4096;
 
 /// A blob of the profile and where its bytes are on this machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ComponentBlob {
+pub(super) struct ComponentBlob {
   pub key: FileKey,
   pub source: PathBuf,
 }
 
 #[derive(Debug, Clone)]
-pub struct ComponentPlan {
+pub(super) struct ComponentPlan {
   pub mmc_pack: Value,
   pub instance_cfg: BTreeMap<String, String>,
   /// By component uid.
@@ -71,7 +71,7 @@ fn blob_of(path: PathBuf) -> USTBLResult<ComponentBlob> {
 /// Collect the profile's blobs. Patches are written under `work_dir` because
 /// the snapshot keeps them parsed; the libraries are read where the importer
 /// stored them.
-pub fn plan_components(
+pub(super) fn plan_components(
   snapshot: &ComponentSnapshot,
   libraries_dir: &Path,
   work_dir: &Path,

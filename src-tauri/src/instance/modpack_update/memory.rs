@@ -55,7 +55,7 @@ pub struct MemorySuggestion {
 /// Memory recommended by an `instance.cfg`: only while `OverrideMemory` is on,
 /// the maximum if there is one, else the minimum. MultiMC's `PermGen` is not
 /// memory the game heap uses and is ignored.
-pub fn from_instance_cfg(cfg: &BTreeMap<String, String>) -> Option<u32> {
+fn from_instance_cfg(cfg: &BTreeMap<String, String>) -> Option<u32> {
   let overridden = cfg
     .get("OverrideMemory")
     .is_some_and(|value| value.trim().eq_ignore_ascii_case("true"));
@@ -74,7 +74,7 @@ pub fn from_instance_cfg(cfg: &BTreeMap<String, String>) -> Option<u32> {
 /// What a remote version recommends, taken before the remote is consumed by
 /// the update.
 #[derive(Debug, Clone)]
-pub struct Recommendation {
+pub(super) struct Recommendation {
   memory: Option<(u32, SuggestionSource)>,
   pack_version: String,
 }
@@ -166,7 +166,7 @@ fn clear(root: &Path) -> USTBLResult<()> {
 
 /// The recommendation limited to what the device can give: at most
 /// [`DEVICE_SHARE_PERCENT`] of its memory, and never below [`FLOOR_MB`].
-pub fn capped_mb(suggested_mb: u32, total_bytes: u64) -> u32 {
+fn capped_mb(suggested_mb: u32, total_bytes: u64) -> u32 {
   let ceiling =
     (total_bytes / 1024 / 1024 * DEVICE_SHARE_PERCENT / 100).min(u32::MAX as u64) as u32;
   suggested_mb.min(ceiling).max(FLOOR_MB)
@@ -183,7 +183,7 @@ pub enum MemorySource {
 
 /// The `-Xmx` an instance would launch with now, and which setting it comes
 /// from. The value is computed by the launch command's own function.
-pub fn current_memory(
+fn current_memory(
   instance: &Instance,
   global: &GameConfig,
   suggested_max_alloc: u64,
@@ -220,7 +220,7 @@ pub struct MemoryPrompt {
 
 /// The question to put to the player, or `None` when there is nothing to ask:
 /// the value was answered already, or the instance has at least that much.
-pub fn prompt_for(
+fn prompt_for(
   instance: &Instance,
   suggestion: &MemorySuggestion,
   global: &GameConfig,
@@ -250,7 +250,7 @@ pub fn prompt_for(
 /// given maximum. An instance that is not using settings of its own starts from
 /// a copy of the global ones, even if it kept an older set from before: the
 /// player was promised that nothing but the memory changes.
-pub fn apply_to_instance(instance: &mut Instance, global: &GameConfig, memory_mb: u32) {
+fn apply_to_instance(instance: &mut Instance, global: &GameConfig, memory_mb: u32) {
   if !instance.use_spec_game_config {
     instance.spec_game_config = None;
   }

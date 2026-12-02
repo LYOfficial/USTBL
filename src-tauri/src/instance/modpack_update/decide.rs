@@ -183,7 +183,7 @@ fn dormant(path: &str, key: Option<FileKey>, disabled: bool) -> NextBaseline {
 /// a dormant one with content; `local_disabled` the variant on disk, if any.
 /// A conflict is settled at the variant this computes too: keeping the local
 /// content still moves the file here when it sits at the other one.
-pub fn disabled_outcome(
+pub(super) fn disabled_outcome(
   remote: Option<bool>,
   base_disabled: Option<bool>,
   local_disabled: Option<bool>,
@@ -202,7 +202,7 @@ pub fn disabled_outcome(
 
 /// The baseline's disabled value after the update: the remote's when it has
 /// an opinion, the surviving local value otherwise.
-pub fn disabled_record(remote: Option<bool>, local_disabled: Option<bool>) -> bool {
+fn disabled_record(remote: Option<bool>, local_disabled: Option<bool>) -> bool {
   remote.or(local_disabled).unwrap_or(false)
 }
 

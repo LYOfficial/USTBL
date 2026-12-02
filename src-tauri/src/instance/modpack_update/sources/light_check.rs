@@ -89,7 +89,7 @@ pub fn campus_listing() -> &'static CampusListing {
 
 /// Find a project by the ref an instance stores: the slug, or the numeric id
 /// like the platform's own lookup.
-pub fn find_listed_project<'a>(
+pub(super) fn find_listed_project<'a>(
   projects: &'a [CampusProject],
   project_ref: &str,
 ) -> Option<&'a CampusProject> {
@@ -111,7 +111,7 @@ pub fn find_listed_project<'a>(
 /// The listing hides projects without a published line, so a project missing
 /// from it is not known to be deleted: it goes to `single`, the per-project
 /// request that carries the deletion proof.
-pub async fn resolve_light_check_project<F, Fut>(
+pub(super) async fn resolve_light_check_project<F, Fut>(
   listing: &CampusListing,
   project_ref: &str,
   single: F,
@@ -131,7 +131,7 @@ where
 /// Fetch the listing with `fetch` and keep it for the coming light checks.
 /// A failure only costs the saving: the checks fall back to one request per
 /// project. Returns whether a listing is now held.
-pub async fn prime_campus_listing_with<F, Fut>(listing: &CampusListing, fetch: F) -> bool
+pub(super) async fn prime_campus_listing_with<F, Fut>(listing: &CampusListing, fetch: F) -> bool
 where
   F: FnOnce() -> Fut,
   Fut: std::future::Future<Output = USTBLResult<Vec<CampusProject>>>,

@@ -25,7 +25,7 @@ pub struct UnofficialDownloads {
 
 /// Whether `address` is an `https` URL whose host is exactly one of the
 /// allowed hosts. Subdomains, other schemes and unparsable text do not count.
-pub fn is_allowed_address(address: &str) -> bool {
+fn is_allowed_address(address: &str) -> bool {
   let Ok(url) = url::Url::parse(address) else {
     return false;
   };
@@ -39,7 +39,7 @@ pub fn is_allowed_address(address: &str) -> bool {
 
 /// The files of a Modrinth manifest the launcher would download on a client,
 /// with any address (fallbacks included) outside the allowlist.
-pub fn unofficial_downloads(files: &[ModrinthFile]) -> UnofficialDownloads {
+fn unofficial_downloads(files: &[ModrinthFile]) -> UnofficialDownloads {
   let mut result = UnofficialDownloads::default();
   for file in files {
     // The launcher never installs files the format marks unsupported on the

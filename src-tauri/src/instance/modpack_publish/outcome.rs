@@ -27,7 +27,7 @@ use tauri::{AppHandle, Manager};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PublishOutcome {
+pub(super) struct PublishOutcome {
   pub version_id: i64,
   /// Paths left out on purpose (disabled mods, launcher files).
   pub skipped: Vec<String>,
@@ -41,7 +41,7 @@ pub struct PublishOutcome {
 /// instance only follows what it provably matches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub enum Adoption {
+pub(super) enum Adoption {
   /// The instance now follows the published version.
   Followed,
   /// The instance follows another modpack and is left that way.
