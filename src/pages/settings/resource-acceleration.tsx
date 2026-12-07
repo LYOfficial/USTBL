@@ -1,19 +1,10 @@
-import {
-  Button,
-  Center,
-  HStack,
-  Spinner,
-  Switch,
-  Text,
-  VStack,
-} from "@chakra-ui/react";
-import { useRouter } from "next/router";
-import { useEffect, useState } from "react";
+import { Button, HStack, Switch, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import {
   OptionItemGroup,
   OptionItemGroupProps,
 } from "@/components/common/option-item";
+import { VustbAccessGate } from "@/components/common/vustb-access-gate";
 import {
   AccelerationLatencyView,
   AccelerationProgressView,
@@ -22,17 +13,12 @@ import Ipv6AccelerationSettings from "@/components/settings/ipv6-acceleration";
 import { useLauncherConfig } from "@/contexts/config";
 import { useSharedModals } from "@/contexts/shared-modal";
 import { useResourceAcceleration } from "@/hooks/resource-acceleration";
-import { AccountService } from "@/services/account";
 
-const ResourceAccelerationSettingsPage = () => {
+const ResourceAccelerationSettingsContent = () => {
   const { t } = useTranslation();
-  const router = useRouter();
   const { config } = useLauncherConfig();
   const primaryColor = config.appearance.theme.primaryColor;
   const { requireVustbAccount } = useSharedModals();
-  const [accountState, setAccountState] = useState<
-    "loading" | "authenticated" | "unauthenticated"
-  >("loading");
   const {
     githubEnabled,
     setGithubEnabled,
@@ -45,45 +31,6 @@ const ResourceAccelerationSettingsPage = () => {
     toggle,
     testLatency,
   } = useResourceAcceleration();
-
-  useEffect(() => {
-    let disposed = false;
-    void AccountService.retrieveVustbAccount().then((response) => {
-      if (disposed) return;
-      setAccountState(
-        response.status === "success" && response.data
-          ? "authenticated"
-          : "unauthenticated"
-      );
-    });
-    return () => {
-      disposed = true;
-    };
-  }, []);
-
-  if (accountState === "loading") {
-    return (
-      <Center minH="240px">
-        <Spinner />
-      </Center>
-    );
-  }
-
-  if (accountState === "unauthenticated") {
-    return (
-      <Center minH="240px" px={6}>
-        <VStack spacing={4} maxW="520px" textAlign="center">
-          <Text>{t("VustbAccessGate.description")}</Text>
-          <Button
-            colorScheme={primaryColor}
-            onClick={() => void router.push("/accounts")}
-          >
-            {t("VustbAccessGate.goToAccounts")}
-          </Button>
-        </VStack>
-      </Center>
-    );
-  }
 
   const groups: OptionItemGroupProps[] = [
     {
@@ -206,5 +153,17 @@ function formatElapsed(seconds: number) {
     .map((value) => String(value).padStart(2, "0"))
     .join(":");
 }
+
+const ResourceAccelerationSettingsPage = () => {
+  const { t } = useTranslation();
+  return (
+    <VustbAccessGate
+      unauthenticatedText={t("VustbAccessGate.description")}
+      goToAccountsText={t("VustbAccessGate.goToAccounts")}
+    >
+      <ResourceAccelerationSettingsContent />
+    </VustbAccessGate>
+  );
+};
 
 export default ResourceAccelerationSettingsPage;

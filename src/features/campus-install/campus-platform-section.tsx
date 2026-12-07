@@ -16,6 +16,7 @@ import { OptionItemGroup } from "@/components/common/option-item";
 import { useLauncherConfig } from "@/contexts/config";
 import { useSharedModals } from "@/contexts/shared-modal";
 import { useToast } from "@/contexts/toast";
+import { useVustbAccount } from "@/contexts/vustb-account";
 import { OtherResourceSource } from "@/enums/resource";
 import InstallCampusModpackModal from "@/features/campus-install/install-campus-modpack-modal";
 import {
@@ -29,8 +30,7 @@ import {
   canonicalCampusLoaderVersion,
 } from "@/models/campus-modpack";
 import { InstanceSummary } from "@/models/instance/misc";
-import { VustbAccount, isVustbAdmin } from "@/models/vustb";
-import { AccountService } from "@/services/account";
+import { isVustbAdmin } from "@/models/vustb";
 import { CampusModpackService } from "@/services/campus-modpack";
 
 type CampusSelection = {
@@ -68,13 +68,8 @@ export const CampusPlatformSection: React.FC<CampusPlatformSectionProps> = ({
   const primaryColor = config.appearance.theme.primaryColor;
   const installModal = useDisclosure();
 
-  const [vustbAccount, setVustbAccount] = useState<VustbAccount | null>(null);
+  const { vustbAccount } = useVustbAccount();
   const [deletingId, setDeletingId] = useState<number | null>(null);
-  useEffect(() => {
-    AccountService.retrieveVustbAccount().then((response) => {
-      if (response.status === "success") setVustbAccount(response.data);
-    });
-  }, []);
   const isAdmin = isVustbAdmin(vustbAccount);
 
   const [selected, setSelected] = useState<CampusSelection | null>(null);

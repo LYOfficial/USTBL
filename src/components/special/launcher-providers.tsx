@@ -8,6 +8,7 @@ import { GlobalDataContextProvider } from "@/contexts/global-data";
 import { RoutingHistoryContextProvider } from "@/contexts/routing-history";
 import { TaskContextProvider } from "@/contexts/task";
 import { ToastContextProvider } from "@/contexts/toast";
+import { VustbAccountContextProvider } from "@/contexts/vustb-account";
 import chakraExtendTheme from "@/styles/chakra-theme";
 
 export default function LauncherProviders({
@@ -26,13 +27,15 @@ export default function LauncherProviders({
           <RoutingHistoryContextProvider>
             <LauncherConfigContextProvider>
               <GlobalDataContextProvider>
-                <GuidedTourProvider>
-                  <SharedModalsProvider>
-                    <TaskContextProvider>
-                      <GlobalEventHandler>{children}</GlobalEventHandler>
-                    </TaskContextProvider>
-                  </SharedModalsProvider>
-                </GuidedTourProvider>
+                <VustbAccountContextProvider>
+                  <GuidedTourProvider>
+                    <SharedModalsProvider>
+                      <TaskContextProvider>
+                        <GlobalEventHandler>{children}</GlobalEventHandler>
+                      </TaskContextProvider>
+                    </SharedModalsProvider>
+                  </GuidedTourProvider>
+                </VustbAccountContextProvider>
               </GlobalDataContextProvider>
             </LauncherConfigContextProvider>
           </RoutingHistoryContextProvider>

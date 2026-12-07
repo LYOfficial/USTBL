@@ -10,6 +10,7 @@ import {
   VStack,
 } from "@chakra-ui/react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useVustbAccount } from "@/contexts/vustb-account";
 import { VustbFriend, VustbFriendMessage } from "@/models/vustb";
 import { AccountService } from "@/services/account";
 import {
@@ -19,10 +20,14 @@ import {
 } from "@/services/friend-message-cache";
 
 export default function MessagesFriendsPage() {
+  const { vustbAccount } = useVustbAccount();
   const [friends, setFriends] = useState<VustbFriend[]>([]);
   const [selected, setSelected] = useState<VustbFriend>();
   const [messages, setMessages] = useState<VustbFriendMessage[]>([]);
-  const [currentUserId, setCurrentUserId] = useState<number>();
+  const currentUserId = useMemo(() => {
+    const userId = vustbAccount ? Number(vustbAccount.subject) : NaN;
+    return Number.isFinite(userId) ? userId : undefined;
+  }, [vustbAccount]);
   const [content, setContent] = useState("");
   const [quiet, setQuiet] = useState<Record<number, boolean>>({});
   const [contextMenu, setContextMenu] = useState<{
@@ -59,18 +64,6 @@ export default function MessagesFriendsPage() {
     }
     setLoading(false);
   };
-
-  useEffect(() => {
-    let disposed = false;
-    void AccountService.retrieveVustbAccount().then((response) => {
-      if (disposed || response.status !== "success" || !response.data) return;
-      const userId = Number(response.data.subject);
-      if (Number.isFinite(userId)) setCurrentUserId(userId);
-    });
-    return () => {
-      disposed = true;
-    };
-  }, []);
 
   useEffect(() => {
     void load();

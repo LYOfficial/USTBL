@@ -30,6 +30,7 @@ import { useLauncherConfig } from "@/contexts/config";
 import { useGlobalData } from "@/contexts/global-data";
 import { useSharedModals } from "@/contexts/shared-modal";
 import { useToast } from "@/contexts/toast";
+import { useVustbAccount } from "@/contexts/vustb-account";
 import {
   ChangeFilterButton,
   FilePanelEmpty,
@@ -49,8 +50,7 @@ import { useChangeDetail } from "@/features/modpack-changes/use-change-detail";
 import { useChangeFilters } from "@/features/modpack-changes/use-change-filters";
 import { useChangeIgnores } from "@/features/modpack-changes/use-change-ignores";
 import { ModpackChangeDetailEntry } from "@/models/modpack-update";
-import { VustbAccount, isVustbManager } from "@/models/vustb";
-import { AccountService } from "@/services/account";
+import { isVustbManager } from "@/models/vustb";
 import { toTreeNodes } from "@/utils/path-tree";
 
 interface ModpackLocalChangesModalProps extends Omit<ModalProps, "children"> {
@@ -112,18 +112,12 @@ const ModpackLocalChangesModal: React.FC<ModpackLocalChangesModalProps> = ({
   const { modpackChecks, checkModpackUpdate, getInstanceList } =
     useGlobalData();
 
-  const [vustbAccount, setVustbAccount] = useState<VustbAccount | null>(null);
+  const { vustbAccount } = useVustbAccount();
 
   const { detail, failed, ignored, load, revealFile } = useChangeDetail(
     instanceId,
     toast
   );
-
-  useEffect(() => {
-    AccountService.retrieveVustbAccount().then((response) => {
-      if (response.status === "success") setVustbAccount(response.data);
-    });
-  }, []);
 
   // Keep the ledger's count in step with what is shown here.
   useEffect(() => {
