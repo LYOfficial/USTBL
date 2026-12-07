@@ -408,15 +408,16 @@ fn delete_downloaded_file(root: &Path, dest: &Path) -> std::io::Result<()> {
   }
 }
 
-pub(crate) fn clear_cache_records_older_than(
-  cache_path: &Path,
+fn clear_cache_records_in_dir(
+  cache_root: &Path,
+  dir: &Path,
   retention: Option<std::time::Duration>,
+  now: std::time::SystemTime,
 ) -> std::io::Result<()> {
-  if has_reparse_point(cache_path) {
+  if has_reparse_point(dir) {
     return Ok(());
   }
-  let now = std::time::SystemTime::now();
-  for entry in fs::read_dir(cache_path)? {
+  for entry in fs::read_dir(dir)? {
     let path = entry?.path();
     let Some(name) = path.file_name().map(|name| name.to_string_lossy()) else {
       continue;
@@ -436,10 +437,32 @@ pub(crate) fn clear_cache_records_older_than(
     }
     if let Ok(desc) = PDesc::<PTaskParam>::load(&path) {
       if let PTaskParam::Download(param) = desc.payload {
-        delete_downloaded_file(cache_path, &param.dest)?;
+        delete_downloaded_file(cache_root, &param.dest)?;
       }
     }
     fs::remove_file(path)?;
+  }
+  Ok(())
+}
+
+pub(crate) fn clear_cache_records_older_than(
+  cache_path: &Path,
+  retention: Option<std::time::Duration>,
+) -> std::io::Result<()> {
+  if has_reparse_point(cache_path) {
+    return Ok(());
+  }
+  let now = std::time::SystemTime::now();
+  // Legacy records lived directly under the cache root; current journals live under task-journal/.
+  clear_cache_records_in_dir(cache_path, cache_path, retention, now)?;
+  let journal_dir = crate::tasks::streams::desc::journal_dir(cache_path);
+  match fs::symlink_metadata(&journal_dir) {
+    Ok(meta) if meta.is_dir() => {
+      clear_cache_records_in_dir(cache_path, &journal_dir, retention, now)?;
+    }
+    Ok(_) => {}
+    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+    Err(_) => {}
   }
   Ok(())
 }
@@ -764,5 +787,61 @@ mod download_cache_tests {
     clear_cache_records(&link).unwrap();
     assert!(record.exists());
     let _ = std::fs::remove_dir(link);
+  }
+
+  #[test]
+  fn task_journal_and_legacy_records_are_both_cleaned_with_retention() {
+    let dir = TempDir::new("cache-journal");
+    let legacy_file = dir.0.join("legacy.jar");
+    let legacy_record = dir.0.join("task-1.json");
+    let journal_file = dir.0.join("journal.jar");
+    let journal_record = crate::tasks::streams::desc::journal_path(&dir.0, 2);
+    let personal = dir.0.join("keep.txt");
+    fs::write(&legacy_file, b"legacy").unwrap();
+    fs::write(&journal_file, b"journal").unwrap();
+    fs::write(&personal, b"keep").unwrap();
+    write_record(&legacy_record, legacy_file.clone());
+    write_record(&journal_record, journal_file.clone());
+
+    clear_cache_records_older_than(&dir.0, Some(std::time::Duration::from_secs(3600))).unwrap();
+    assert!(legacy_file.exists());
+    assert!(legacy_record.exists());
+    assert!(journal_file.exists());
+    assert!(journal_record.exists());
+    assert!(personal.exists());
+
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    clear_cache_records_older_than(&dir.0, Some(std::time::Duration::ZERO)).unwrap();
+    assert!(!legacy_file.exists());
+    assert!(!legacy_record.exists());
+    assert!(!journal_file.exists());
+    assert!(!journal_record.exists());
+    assert!(personal.exists());
+  }
+
+  #[cfg(windows)]
+  #[test]
+  fn a_task_journal_reparse_point_is_not_followed() {
+    let dir = TempDir::new("cache-journal-link-root");
+    let actual = TempDir::new("cache-journal-link-target");
+    let journal_link = crate::tasks::streams::desc::journal_dir(&dir.0);
+    let status = std::process::Command::new("cmd")
+      .args(["/c", "mklink", "/J"])
+      .arg(&journal_link)
+      .arg(&actual.0)
+      .status()
+      .unwrap();
+    if !status.success() {
+      println!("cannot create a junction for this test");
+      return;
+    }
+    let tracked = dir.0.join("tracked.jar");
+    let record = actual.0.join("task-9.json");
+    fs::write(&tracked, b"jar").unwrap();
+    write_record(&record, tracked.clone());
+    clear_cache_records(&dir.0).unwrap();
+    assert!(tracked.exists());
+    assert!(record.exists());
+    let _ = std::fs::remove_dir(journal_link);
   }
 }

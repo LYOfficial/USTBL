@@ -182,13 +182,13 @@ pub(super) fn target_with(
 pub(super) fn ensure_not_running(app: &AppHandle, instance_id: &str) -> USTBLResult<()> {
   let binding = app.state::<Mutex<Vec<LaunchingState>>>();
   let queue = binding.lock()?;
-  let now = std::time::SystemTime::now()
+  let now_ms = std::time::SystemTime::now()
     .duration_since(std::time::UNIX_EPOCH)
-    .map(|elapsed| elapsed.as_secs())
+    .map(|elapsed| elapsed.as_millis() as u64)
     .unwrap_or(0);
   if queue.iter().enumerate().any(|(index, launching)| {
     launching.selected_instance.id == instance_id
-      && launch_is_live(launching, index + 1 == queue.len(), now, process_alive)
+      && launch_is_live(launching, index + 1 == queue.len(), now_ms, process_alive)
   }) {
     return Err(InstanceError::ModpackUpdateRunning.into());
   }
@@ -196,24 +196,24 @@ pub(super) fn ensure_not_running(app: &AppHandle, instance_id: &str) -> USTBLRes
 }
 
 /// How long a launch may sit between its steps before it counts as abandoned.
-pub(super) const LAUNCH_STEPS_WINDOW_SECS: u64 = 15 * 60;
+pub(super) const LAUNCH_STEPS_WINDOW_MS: u64 = 15 * 60 * 1000;
 
 /// Whether a queued launch still has a game running or starting. An entry
 /// outlives its game when the game crashed (the error window reads it) and
 /// when a launch step failed before the game started, so being queued alone
 /// does not say it runs. Once the game started its process decides; before
 /// that only the newest entry can be in its steps (they work on the last
-/// one), and only for a while. `id` is the launch's start in Unix seconds.
+/// one), and only for a while. `id` is the launch's start in Unix milliseconds.
 pub(super) fn launch_is_live(
   launching: &LaunchingState,
   is_newest: bool,
-  now: u64,
+  now_ms: u64,
   alive: impl Fn(u32) -> bool,
 ) -> bool {
   if launching.pid != 0 {
     return alive(launching.pid);
   }
-  is_newest && now.saturating_sub(launching.id) < LAUNCH_STEPS_WINDOW_SECS
+  is_newest && now_ms.saturating_sub(launching.id) < LAUNCH_STEPS_WINDOW_MS
 }
 
 pub(super) fn process_alive(pid: u32) -> bool {

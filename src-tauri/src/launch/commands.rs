@@ -400,10 +400,9 @@ pub async fn launch_game(
   }
 
   if game_config.launcher_visibility != LauncherVisiablity::Always {
-    let _ = app
-      .get_webview_window("main")
-      .expect("no main window")
-      .hide();
+    if let Some(window) = app.get_webview_window("main") {
+      let _ = window.hide();
+    }
   }
 
   Ok(())

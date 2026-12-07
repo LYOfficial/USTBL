@@ -216,18 +216,53 @@ fn a_queued_launch_blocks_updates_only_while_its_game_runs_or_starts() {
     pid,
     ..LaunchingState::default()
   };
-  let now = 10_000;
+  let now_ms: u64 = 1_765_000_000_000;
   // Started: the process decides, however old the entry is.
-  assert!(launch_is_live(&launch(1, 42), false, now, |pid| pid == 42));
-  assert!(!launch_is_live(&launch(now, 42), true, now, |_| false));
+  assert!(launch_is_live(&launch(1, 42), false, now_ms, |pid| pid == 42));
+  assert!(!launch_is_live(&launch(now_ms, 42), true, now_ms, |_| {
+    false
+  }));
   // Still in its steps: only the newest entry, and not forever.
-  assert!(launch_is_live(&launch(now - 60, 0), true, now, |_| true));
-  assert!(!launch_is_live(&launch(now - 60, 0), false, now, |_| true));
-  assert!(!launch_is_live(
-    &launch(now - LAUNCH_STEPS_WINDOW_SECS, 0),
+  assert!(launch_is_live(
+    &launch(now_ms - 60_000, 0),
     true,
-    now,
+    now_ms,
     |_| true
+  ));
+  assert!(!launch_is_live(
+    &launch(now_ms - 60_000, 0),
+    false,
+    now_ms,
+    |_| true
+  ));
+  assert!(!launch_is_live(
+    &launch(now_ms - LAUNCH_STEPS_WINDOW_MS, 0),
+    true,
+    now_ms,
+    |_| true
+  ));
+}
+
+#[test]
+fn real_millisecond_launching_id_expires_after_steps_window() {
+  let id = crate::launch::helpers::session::next_launching_id();
+  let stale_launch = LaunchingState {
+    id,
+    pid: 0,
+    ..LaunchingState::default()
+  };
+  assert!(launch_is_live(&stale_launch, true, id, |_| false));
+  assert!(launch_is_live(
+    &stale_launch,
+    true,
+    id + LAUNCH_STEPS_WINDOW_MS - 1,
+    |_| false
+  ));
+  assert!(!launch_is_live(
+    &stale_launch,
+    true,
+    id + LAUNCH_STEPS_WINDOW_MS,
+    |_| false
   ));
 }
 
