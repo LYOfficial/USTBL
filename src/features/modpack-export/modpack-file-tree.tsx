@@ -6,7 +6,12 @@ import Empty from "@/components/common/empty";
 import type { TreeNode } from "@/components/common/tree/tree-node";
 import TreeView from "@/components/common/tree/tree-view";
 import { useLauncherConfig } from "@/contexts/config";
-import { compareNames, createPathTree, placePath } from "@/utils/path-tree";
+import {
+  compareDirsFirst,
+  createPathTree,
+  placePath,
+  sortPathTree,
+} from "@/utils/path-tree";
 
 interface FileTreeData {
   name: string;
@@ -19,7 +24,7 @@ export const buildFileTree = (paths: string[]): TreeNode<FileTreeData>[] => {
   type InternalNode = {
     name: string;
     path: string;
-    isFile: boolean;
+    kind: "file" | "dir";
     children: InternalNode[];
   };
 
@@ -28,38 +33,45 @@ export const buildFileTree = (paths: string[]): TreeNode<FileTreeData>[] => {
     placePath(tree, rawPath, {
       // Names merge exactly, unlike the other trees.
       keyOf: (path) => path,
-      makeDir: (path, name) => ({ name, path, isFile: false, children: [] }),
-      makeLeaf: (path, name) => ({ name, path, isFile: true, children: [] }),
+      makeDir: (path, name) => ({
+        name,
+        path,
+        kind: "dir" as const,
+        children: [],
+      }),
+      makeLeaf: (path, name) => ({
+        name,
+        path,
+        kind: "file" as const,
+        children: [],
+      }),
       onLeaf: (node) => {
-        node.isFile = true;
+        node.kind = "file";
       },
     });
   }
 
-  const convert = (list: InternalNode[]): TreeNode<FileTreeData>[] =>
-    list
-      .sort((a, b) => {
-        if (a.isFile !== b.isFile) return a.isFile ? 1 : -1;
-        return compareNames(a.name, b.name);
-      })
-      .map((node) => {
-        const children = convert(node.children);
-        const leafIds =
-          children.length === 0
-            ? [node.path]
-            : children.flatMap((child) => child.data.leafIds);
+  sortPathTree(tree.roots, compareDirsFirst);
 
-        return {
-          id: node.path,
-          data: {
-            name: node.name,
-            path: node.path,
-            isFile: node.isFile,
-            leafIds,
-          },
-          children,
-        };
-      });
+  const convert = (list: InternalNode[]): TreeNode<FileTreeData>[] =>
+    list.map((node) => {
+      const children = convert(node.children);
+      const leafIds =
+        children.length === 0
+          ? [node.path]
+          : children.flatMap((child) => child.data.leafIds);
+
+      return {
+        id: node.path,
+        data: {
+          name: node.name,
+          path: node.path,
+          isFile: node.kind === "file",
+          leafIds,
+        },
+        children,
+      };
+    });
 
   return convert(tree.roots);
 };

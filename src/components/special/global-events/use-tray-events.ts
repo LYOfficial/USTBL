@@ -1,8 +1,8 @@
-import { listen } from "@tauri-apps/api/event";
 import { useEffect } from "react";
 import type { useSharedModals } from "@/contexts/shared-modal";
 import type { useToast } from "@/contexts/toast";
 import type { InstanceSummary } from "@/models/instance/misc";
+import { subscribeTauriEvent } from "@/utils/subscription";
 
 export function useTrayEvents(
   openSharedModal: ReturnType<typeof useSharedModals>["openSharedModal"],
@@ -10,62 +10,41 @@ export function useTrayEvents(
   toast: ReturnType<typeof useToast>
 ) {
   useEffect(() => {
-    let disposed = false;
-    const setup = async () => {
-      const [
-        launchUnlisten,
-        launchRequestUnlisten,
-        launchErrorUnlisten,
-        friendsUnlisten,
-        accelerationUnlisten,
-        accelerationErrorUnlisten,
-      ] = await Promise.all([
-        listen<string>("ustbl:tray-launch", (event) => {
-          if (!disposed && event.payload)
-            openSharedModal("launch", { instanceId: event.payload });
-        }),
-        listen("ustbl:tray-launch-request", () => {
-          if (selectedInstance && !disposed) {
-            openSharedModal("launch", { instanceId: selectedInstance.id });
-          }
-        }),
-        listen<string>("ustbl:tray-launch-failed", (event) => {
-          if (!disposed)
-            toast({
-              title: "启动游戏失败",
-              description: event.payload,
-              status: "error",
-            });
-        }),
-        listen("ustbl:tray-friends", () => {
-          if (!disposed) openSharedModal("vustb-friends", { isTray: true });
-        }),
-        listen("ustbl:tray-acceleration-started", () => {
-          if (!disposed)
-            toast({ title: "GitHub 加速已启动", status: "success" });
-        }),
-        listen<string>("ustbl:tray-acceleration-failed", (event) => {
-          if (!disposed)
-            toast({
-              title: "GitHub 加速启动失败",
-              description: event.payload,
-              status: "error",
-            });
-        }),
-      ]);
-      return () => {
-        launchUnlisten();
-        launchRequestUnlisten();
-        launchErrorUnlisten();
-        friendsUnlisten();
-        accelerationUnlisten();
-        accelerationErrorUnlisten();
-      };
-    };
-    const cleanup = setup();
+    const cleanups = [
+      subscribeTauriEvent<string>("ustbl:tray-launch", (instanceId) => {
+        if (instanceId) openSharedModal("launch", { instanceId });
+      }),
+      subscribeTauriEvent("ustbl:tray-launch-request", () => {
+        if (selectedInstance) {
+          openSharedModal("launch", { instanceId: selectedInstance.id });
+        }
+      }),
+      subscribeTauriEvent<string>("ustbl:tray-launch-failed", (description) => {
+        toast({
+          title: "启动游戏失败",
+          description,
+          status: "error",
+        });
+      }),
+      subscribeTauriEvent("ustbl:tray-friends", () => {
+        openSharedModal("vustb-friends", { isTray: true });
+      }),
+      subscribeTauriEvent("ustbl:tray-acceleration-started", () => {
+        toast({ title: "GitHub 加速已启动", status: "success" });
+      }),
+      subscribeTauriEvent<string>(
+        "ustbl:tray-acceleration-failed",
+        (description) => {
+          toast({
+            title: "GitHub 加速启动失败",
+            description,
+            status: "error",
+          });
+        }
+      ),
+    ];
     return () => {
-      disposed = true;
-      void cleanup.then((value) => value?.());
+      cleanups.forEach((stop) => stop());
     };
   }, [openSharedModal, selectedInstance, toast]);
 }

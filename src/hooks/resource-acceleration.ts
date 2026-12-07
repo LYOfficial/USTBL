@@ -1,15 +1,14 @@
-import { listen } from "@tauri-apps/api/event";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/contexts/toast";
+import { usePolledCommand } from "@/hooks/use-polled-command";
 import { InvokeResponse } from "@/models/response";
 import {
   ResourceAccelerationLatency,
   ResourceAccelerationService,
   ResourceAccelerationStatus,
 } from "@/services/resource-acceleration";
-import { pollAsync } from "@/utils/polling";
-import { subscribeAsync } from "@/utils/subscription";
+import { subscribeTauriEvent } from "@/utils/subscription";
 
 export interface AccelerationProgress {
   completed: number;
@@ -41,45 +40,20 @@ export function useResourceAcceleration() {
   const [elapsed, setElapsed] = useState(0);
   const [latencyLoading, setLatencyLoading] = useState(false);
   const [latencies, setLatencies] = useState<ResourceAccelerationLatency[]>([]);
-  const session = useRef<object>();
-  const pending = useRef(false);
-  const revision = useRef(0);
+
+  const { run: runCommand } = usePolledCommand<ResourceAccelerationStatus>({
+    fetchStatus: ResourceAccelerationService.status,
+    onStatusSuccess: (data) => {
+      setStatus(data);
+      if (data.running) setGithubEnabled(data.githubEnabled);
+    },
+  });
 
   useEffect(() => {
-    session.current = {};
-    const stopPolling = pollAsync(
-      async () => {
-        if (pending.current) return;
-        const version = revision.current;
-        return {
-          version,
-          response: await ResourceAccelerationService.status(),
-        };
-      },
-      (result) => {
-        if (!result || result.version !== revision.current || pending.current)
-          return;
-        if (result.response.status === "success") {
-          setStatus(result.response.data);
-          if (result.response.data.running)
-            setGithubEnabled(result.response.data.githubEnabled);
-        }
-      },
-      3000
-    );
-    const stopListening = subscribeAsync<AccelerationProgress>(
-      (handler) =>
-        listen<AccelerationProgress>(
-          "resource-acceleration-progress",
-          (event) => handler(event.payload)
-        ),
+    return subscribeTauriEvent<AccelerationProgress>(
+      "resource-acceleration-progress",
       setProgress
     );
-    return () => {
-      session.current = undefined;
-      stopPolling();
-      stopListening();
-    };
   }, []);
 
   useEffect(() => {
@@ -99,32 +73,14 @@ export function useResourceAcceleration() {
     setLatencies([]);
   }, [status.running, status.startedAt]);
 
-  const run = async <T>(
+  const run = <T>(
     action: () => Promise<InvokeResponse<T>>,
     accept: (data: T) => void,
     latency = false
-  ) => {
-    if (pending.current) return;
-    const currentSession = session.current;
-    pending.current = true;
-    revision.current++;
-    const setBusy = latency ? setLatencyLoading : setLoading;
-    setBusy(true);
-    try {
-      const response = await action();
-      if (session.current !== currentSession) return;
-      if (response.status === "success") accept(response.data);
-      else
-        toast({
-          title: response.message,
-          description: response.details,
-          status: "error",
-        });
-    } finally {
-      pending.current = false;
-      if (session.current === currentSession) setBusy(false);
-    }
-  };
+  ) =>
+    runCommand(action, accept, {
+      setBusy: latency ? setLatencyLoading : setLoading,
+    });
 
   const toggle = () => {
     const running = status.running;

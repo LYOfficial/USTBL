@@ -1,54 +1,37 @@
 import { useEffect, useRef, useState } from "react";
-import { useToast } from "@/contexts/toast";
+import { usePolledCommand } from "@/hooks/use-polled-command";
 import { InvokeResponse } from "@/models/response";
 import {
   Ipv6AccelerationService,
   Ipv6Node,
   Ipv6Status,
 } from "@/services/ipv6-acceleration";
-import { pollAsync } from "@/utils/polling";
 
 export function useIpv6Acceleration() {
-  const toast = useToast();
   const [status, setStatus] = useState<Ipv6Status>();
   const [busy, setBusy] = useState(false);
   const [nodes, setNodes] = useState<Ipv6Node[]>([]);
   const [bypass, updateBypass] = useState("");
   const [error, setError] = useState("");
-  const session = useRef<object>();
-  const pending = useRef(false);
-  const revision = useRef(0);
+  const initialized = useRef(false);
   const bypassEdited = useRef(false);
 
-  useEffect(() => {
-    session.current = {};
-    let initialized = false;
-    const stop = pollAsync(
-      async () => {
-        if (pending.current) return;
-        const version = revision.current;
-        return { version, response: await Ipv6AccelerationService.status() };
-      },
-      (result) => {
-        if (!result || result.version !== revision.current || pending.current)
-          return;
-        const { response } = result;
-        if (response.status === "success") {
-          setStatus(response.data);
-          if (!initialized && !bypassEdited.current)
-            updateBypass(response.data.settings.bypass.join("\n"));
-          initialized = true;
-          if (response.data.error) setError(response.data.error);
-        } else setError(response.details || response.message);
-      },
-      3000,
-      (error) => setError(String(error))
-    );
-    return () => {
-      session.current = undefined;
-      stop();
-    };
-  }, []);
+  const {
+    pending,
+    revision,
+    run: runCommand,
+  } = usePolledCommand<Ipv6Status>({
+    fetchStatus: Ipv6AccelerationService.status,
+    onStatusSuccess: (data) => {
+      setStatus(data);
+      if (!initialized.current && !bypassEdited.current)
+        updateBypass(data.settings.bypass.join("\n"));
+      initialized.current = true;
+      if (data.error) setError(data.error);
+    },
+    onStatusError: (response) => setError(response.details || response.message),
+    onPollException: (err) => setError(String(err)),
+  });
 
   useEffect(() => {
     if (!status?.running) {
@@ -65,35 +48,17 @@ export function useIpv6Acceleration() {
     return () => {
       disposed = true;
     };
-  }, [status?.running]);
+  }, [status?.running, pending, revision]);
 
-  const run = async <T>(
+  const run = <T>(
     action: () => Promise<InvokeResponse<T>>,
     accept: (data: T) => void
-  ) => {
-    if (pending.current) return;
-    const currentSession = session.current;
-    pending.current = true;
-    revision.current++;
-    setBusy(true);
-    setError("");
-    try {
-      const response = await action();
-      if (session.current !== currentSession) return;
-      if (response.status === "success") accept(response.data);
-      else {
-        setError(response.details || response.message);
-        toast({
-          title: response.message,
-          description: response.details,
-          status: "error",
-        });
-      }
-    } finally {
-      pending.current = false;
-      if (session.current === currentSession) setBusy(false);
-    }
-  };
+  ) =>
+    runCommand(action, accept, {
+      setBusy,
+      onStart: () => setError(""),
+      onError: (response) => setError(response.details || response.message),
+    });
   const acceptStatus = (data: Ipv6Status) => {
     setStatus(data);
     setNodes([]);

@@ -1,10 +1,9 @@
-import { Box, Button, Text } from "@chakra-ui/react";
+import { Box, Button } from "@chakra-ui/react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LuFileDiff } from "react-icons/lu";
-import { BeatLoader } from "react-spinners";
 import { diffReasonKey } from "@/features/modpack-changes/diff-reason";
-import { DiffHunks } from "@/features/modpack-changes/diff-view";
+import { FileDiffBody } from "@/features/modpack-changes/file-diff-body";
 import { ModpackFileDiff } from "@/models/modpack-update";
 import { ModpackUpdateService } from "@/services/modpack-update";
 
@@ -92,30 +91,17 @@ export const ModpackFileDiffPanel: React.FC<ModpackFileDiffPanelProps> = ({
 
   const notice =
     diff === undefined ? null : diff ? fileDiffNotice(diff) : "unavailable";
+  const noticeText = notice
+    ? t(diffReasonKey(notice) ?? `UpdateModpackModal.plan.fileDiff.${notice}`)
+    : null;
   return (
     <Box px={3} pb={1.5}>
-      {diff === undefined ? (
-        <Box mt={1}>
-          <BeatLoader size={6} color="gray" />
-        </Box>
-      ) : notice ? (
-        <Text fontSize="xs" className="secondary-text" mt={1}>
-          {t(
-            diffReasonKey(notice) ??
-              `UpdateModpackModal.plan.fileDiff.${notice}`
-          )}
-        </Text>
-      ) : (
-        <Box
-          mt={1}
-          maxH="64"
-          overflow="auto"
-          borderWidth="1px"
-          borderRadius="md"
-        >
-          <DiffHunks hunks={diff?.hunks ?? []} />
-        </Box>
-      )}
+      <FileDiffBody
+        loading={diff === undefined}
+        hunks={diff?.hunks ?? null}
+        noticeText={noticeText}
+        mt={1}
+      />
     </Box>
   );
 };
