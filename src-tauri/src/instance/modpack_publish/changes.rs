@@ -9,14 +9,15 @@ use crate::instance::models::misc::InstanceError;
 use crate::instance::modpack_core::base_store;
 use crate::instance::modpack_core::baseline::ModpackBaseline;
 use crate::instance::modpack_core::change_core::{self, ChangeClass, Judge, Spec};
-use crate::instance::modpack_core::keys::{path_key, DISABLED_SUFFIX};
+use crate::instance::modpack_core::keys::{
+  is_sha1, logical_disk_path, path_key, resolve_disk_variant,
+};
 use crate::instance::modpack_core::local_scan::LocalScanCache;
 use crate::instance::modpack_core::published::PreviousRelease;
 use crate::instance::modpack_core::text::{self, normalize_text, NotTextReason, MAX_TEXT_SIZE};
 use crate::instance::modpack_core::text_diff::{
   lines_of, unified_diff_hiding, DiffHunk, CONTEXT_LINES,
 };
-use crate::instance::modpack_update::changes::logical_disk_path;
 use crate::instance::modpack_update::ignores;
 use serde::Serialize;
 use std::collections::HashSet;
@@ -126,10 +127,6 @@ pub(super) fn locally_ignored(root: &Path, baseline: Option<&ModpackBaseline>) -
     .collect()
 }
 
-fn is_sha1(value: &str) -> bool {
-  value.len() == 40 && value.chars().all(|c| c.is_ascii_hexdigit())
-}
-
 /// Why the publish tree has no line diff to show for a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -184,13 +181,7 @@ pub fn file_diff(root: &Path, path: &str, previous_sha1: &str) -> USTBLResult<Pu
   if !is_sha1(previous_sha1) {
     return Err(InstanceError::ModpackUpdateUnsupported.into());
   }
-  let enabled = root.join(path);
-  let disabled = root.join(format!("{path}{DISABLED_SUFFIX}"));
-  let file = if enabled.is_file() {
-    enabled
-  } else if disabled.is_file() {
-    disabled
-  } else {
+  let Some(file) = resolve_disk_variant(root, path) else {
     return Ok(PublishFileDiff::without(LocalMissing));
   };
   let Ok(meta) = std::fs::metadata(&file) else {

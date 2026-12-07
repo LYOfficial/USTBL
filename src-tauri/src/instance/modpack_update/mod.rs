@@ -8,7 +8,7 @@ pub mod diff;
 pub mod download_allowlist;
 mod file_diff;
 pub mod ignores;
-mod local_update;
+pub(crate) mod local_update;
 pub mod memory;
 mod notice;
 mod optional;

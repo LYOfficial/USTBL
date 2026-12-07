@@ -10,7 +10,7 @@ pub async fn recover_publish_base(
   path: &str,
   sha1: &str,
 ) -> USTBLResult<Option<()>> {
-  if !text::is_text_path(path, &[]) || sha1.len() != 40 {
+  if !text::is_text_path(path, &[]) || !crate::instance::modpack_core::keys::is_sha1(sha1) {
     return Ok(None);
   }
   let mut origin = instance.origin.clone().unwrap_or(InstanceOrigin {
@@ -27,14 +27,9 @@ pub async fn recover_publish_base(
   let remote =
     super::super::sources::campus_base_remote(app, &origin, &instance.version_path, &instance.name)
       .await?;
-  let local_size = [
-    instance.version_path.join(path),
-    instance
-      .version_path
-      .join(format!("{path}{}", super::super::diff::DISABLED_SUFFIX)),
-  ]
-  .iter()
-  .find_map(|file| std::fs::metadata(file).ok().map(|meta| meta.len()));
+  let local_size =
+    crate::instance::modpack_core::keys::resolve_disk_variant(&instance.version_path, path)
+      .and_then(|file| std::fs::metadata(file).ok().map(|meta| meta.len()));
   let candidates: Vec<_> = remote
     .files
     .iter()

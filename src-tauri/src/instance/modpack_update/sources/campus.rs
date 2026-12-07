@@ -113,9 +113,7 @@ pub(in crate::instance::modpack_update) fn plain_download(
   }))
 }
 
-pub(super) fn is_sha1(value: &str) -> bool {
-  value.len() == 40 && value.bytes().all(|b| b.is_ascii_hexdigit())
-}
+pub(super) use crate::instance::modpack_core::keys::is_sha1;
 
 /// A patch or library of a component profile. Like every other file it is an
 /// object in the platform's packs.

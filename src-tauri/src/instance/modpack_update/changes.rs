@@ -5,7 +5,7 @@
 
 use super::change_core::{classify as classify_against, Baseline, Judge, Spec};
 pub use super::change_core::{ChangeClass, ChangeDetailEntry};
-use super::diff::{FileKey, DISABLED_SUFFIX};
+use super::diff::FileKey;
 use super::ignores::{self, IgnoreError, Ignores};
 use super::plan::{local_changes, scan_cache, LocalChange};
 use super::release::Release;
@@ -13,20 +13,11 @@ use super::remote::RuleKind;
 use crate::error::USTBLResult;
 use crate::instance::helpers::modpack::baseline::ModpackBaseline;
 use crate::instance::models::misc::{ModpackFileList, SuggestedEntry};
-use crate::instance::modpack_publish::defaults::{self, create_initial_model};
+use crate::instance::modpack_core::defaults::{self, create_initial_model};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-/// The manifest name represented by a disk path. Only mods use `.disabled` as
-/// a file attribute; a file with that suffix elsewhere is an ordinary path.
-pub(crate) fn logical_disk_path(path: &str) -> &str {
-  let folded = path.to_lowercase();
-  if folded.starts_with("mods/") && folded.ends_with(DISABLED_SUFFIX) {
-    &path[..path.len() - DISABLED_SUFFIX.len()]
-  } else {
-    path
-  }
-}
+pub(crate) use crate::instance::modpack_core::keys::logical_disk_path;
 
 fn suggested_of(listed: &[SuggestedEntry]) -> Vec<defaults::SuggestedEntry> {
   listed

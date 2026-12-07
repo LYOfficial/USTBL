@@ -6,6 +6,7 @@
 pub mod base_store;
 pub mod baseline;
 pub mod change_core;
+pub mod defaults;
 pub mod keys;
 pub mod layout;
 pub mod local_change;

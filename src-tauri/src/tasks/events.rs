@@ -7,6 +7,12 @@ use tokio::time::Duration;
 const TASK_PROGRESS_UPDATE_EVENT: &str = "task:progress-update";
 const TASK_GROUP_UPDATE_EVENT: &str = "task:group-update";
 
+fn emit_to_main<S: Serialize + Clone>(app: &AppHandle, event: &str, payload: S) {
+  if let Err(error) = app.emit_to("main", event, payload) {
+    log::debug!("Failed to emit task event {event} to main window: {error}");
+  }
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(tag = "status")]
 pub enum PEventStatus {
@@ -44,9 +50,7 @@ pub struct PEvent<'a> {
 
 impl<'a> PEvent<'a> {
   pub fn emit(self, app: &AppHandle) {
-    app
-      .emit_to("main", TASK_PROGRESS_UPDATE_EVENT, self)
-      .unwrap();
+    emit_to_main(app, TASK_PROGRESS_UPDATE_EVENT, self);
   }
 
   pub fn emit_started(app: &AppHandle, id: u32, task_group: Option<&'a str>, total: i64) {
@@ -144,7 +148,7 @@ pub struct GEvent<'a> {
 
 impl<'a> GEvent<'a> {
   fn emit(self, app: &AppHandle) {
-    app.emit_to("main", TASK_GROUP_UPDATE_EVENT, self).unwrap();
+    emit_to_main(app, TASK_GROUP_UPDATE_EVENT, self);
   }
   pub fn emit_group_started(app: &AppHandle, task_group: &'a str) {
     Self {
@@ -248,11 +252,10 @@ impl<'a> TEvent<'a> {
   }
   pub fn emit(self, app: &AppHandle) {
     if let Some(tg) = self.task_group {
-      app.emit_to("main", tg, self).unwrap();
+      emit_to_main(app, tg, self);
     } else {
-      app
-        .emit_to("main", std::format!("task-{}", self.id).as_str(), self)
-        .unwrap();
+      let event = std::format!("task-{}", self.id);
+      emit_to_main(app, &event, self);
     }
   }
 }

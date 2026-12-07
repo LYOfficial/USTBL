@@ -371,14 +371,8 @@ pub async fn diff_campus_modpack_publish_file(
   }
   let instance = instance_of(&app, &instance_id)?;
   let root = instance.version_path.clone();
-  let local_path = root.join(&path);
-  let disabled_path = root.join(format!(
-    "{path}{}",
-    crate::instance::modpack_core::keys::DISABLED_SUFFIX
-  ));
-  let size = [local_path, disabled_path]
-    .iter()
-    .find_map(|file| std::fs::metadata(file).ok().map(|meta| meta.len()));
+  let size = crate::instance::modpack_core::keys::resolve_disk_variant(&root, &path)
+    .and_then(|file| std::fs::metadata(file).ok().map(|meta| meta.len()));
   if !text::is_text_path(&path, &[]) || size.is_none_or(|size| size > text::MAX_TEXT_SIZE as u64) {
     return tokio::task::spawn_blocking(move || {
       super::changes::file_diff(&root, &path, &previous_sha1)
@@ -408,9 +402,7 @@ pub async fn diff_campus_modpack_publish_file(
     .map_err(|error| USTBLError(error.to_string()))?
 }
 
-fn is_sha1(value: &str) -> bool {
-  value.len() == 40 && value.chars().all(|c| c.is_ascii_hexdigit())
-}
+use crate::instance::modpack_core::keys::is_sha1;
 
 fn is_project_slug(value: &str) -> bool {
   !value.is_empty()
