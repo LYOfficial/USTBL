@@ -8,6 +8,7 @@
 use super::manifest::PackObject;
 use crate::error::{USTBLError, USTBLResult};
 use crate::file_error::AtPath;
+use crate::storage::{write_atomic, Durability};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs;
@@ -142,13 +143,8 @@ impl JobRecord {
   pub fn save(&self, dir: &Path) -> USTBLResult<()> {
     fs::create_dir_all(dir).at(dir)?;
     let target = paths(dir, &self.id)?.record;
-    let temporary = target.with_extension("json.tmp");
-    fs::write(
-      &temporary,
-      serde_json::to_vec_pretty(self).map_err(|e| USTBLError(e.to_string()))?,
-    )
-    .at(&temporary)?;
-    fs::rename(&temporary, &target).at(&target)?;
+    let bytes = serde_json::to_vec_pretty(self).map_err(|e| USTBLError(e.to_string()))?;
+    write_atomic(&target, &bytes, Durability::Sync).at(&target)?;
     Ok(())
   }
 

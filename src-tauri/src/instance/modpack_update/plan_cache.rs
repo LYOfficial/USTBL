@@ -5,6 +5,7 @@
 use super::file_diff::DiffSources;
 use super::plan::UpdatePlan;
 use super::remote::UPDATE_DIR;
+use crate::storage::{write_atomic, Durability};
 use sha1::{Digest, Sha1};
 use std::fs;
 use std::io;
@@ -128,10 +129,11 @@ pub(super) fn write_plan_cache(root: &Path, cache: &PlanCache) -> io::Result<()>
     super::ensure_path(root, parent)?;
     fs::create_dir_all(parent)?;
   }
-  let temp = path.with_extension("json.tmp");
-  super::ensure_path(root, &temp)?;
-  fs::write(&temp, serde_json::to_vec_pretty(cache)?)?;
-  fs::rename(temp, path)
+  write_atomic(
+    &path,
+    &serde_json::to_vec_pretty(cache)?,
+    Durability::NoSync,
+  )
 }
 
 pub(super) fn clear_plan_cache(root: &Path) {

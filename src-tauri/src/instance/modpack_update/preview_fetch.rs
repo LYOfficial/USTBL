@@ -16,6 +16,7 @@ use crate::instance::helpers::modpack::misc::{
   parse_platform_manifest_entry, ManifestBox, PLATFORM_MANIFEST_ENTRIES,
 };
 use crate::instance::models::misc::{InstanceError, InstanceOrigin, OriginPlatform};
+use crate::storage::{write_atomic, Durability};
 use crate::tasks::download::source_urls;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -70,10 +71,7 @@ fn write_listing_cache(root: &Path, cache: &ListingCache) -> std::io::Result<()>
     super::ensure_path(root, parent)?;
     fs::create_dir_all(parent)?;
   }
-  let temp = path.with_extension("json.tmp");
-  super::ensure_path(root, &temp)?;
-  fs::write(&temp, serde_json::to_vec(cache)?)?;
-  fs::rename(temp, path)
+  write_atomic(&path, &serde_json::to_vec(cache)?, Durability::NoSync)
 }
 
 /// Whether the preview of `latest` is read by ranges, and from where: the URL

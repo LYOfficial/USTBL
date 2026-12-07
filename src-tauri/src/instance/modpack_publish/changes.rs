@@ -14,10 +14,8 @@ use crate::instance::modpack_core::keys::{
 };
 use crate::instance::modpack_core::local_scan::LocalScanCache;
 use crate::instance::modpack_core::published::PreviousRelease;
-use crate::instance::modpack_core::text::{self, normalize_text, NotTextReason, MAX_TEXT_SIZE};
-use crate::instance::modpack_core::text_diff::{
-  lines_of, unified_diff_hiding, DiffHunk, CONTEXT_LINES,
-};
+use crate::instance::modpack_core::text::{self, NotTextReason, MAX_TEXT_SIZE};
+use crate::instance::modpack_core::text_diff::{diff_text_bytes, DiffHunk};
 use crate::instance::modpack_update::ignores;
 use serde::Serialize;
 use std::collections::HashSet;
@@ -200,20 +198,12 @@ pub fn file_diff(root: &Path, path: &str, previous_sha1: &str) -> USTBLResult<Pu
   let Ok(Some(before)) = base_store::load(root, &previous_sha1.to_lowercase()) else {
     return Ok(PublishFileDiff::without(BaseMissing));
   };
-  let (Some(old), Some(new)) = (normalize_text(path, &before), normalize_text(path, &local)) else {
-    let reason = text::text_reason(path, &before).err();
-    return Ok(PublishFileDiff::without(
-      reason.map_or(BaseMissing, Into::into),
-    ));
-  };
-  Ok(PublishFileDiff {
-    hunks: Some(unified_diff_hiding(
-      &lines_of(&old),
-      &lines_of(&new),
-      CONTEXT_LINES,
-      &|_| false,
-    )),
-    unavailable: None,
+  Ok(match diff_text_bytes(path, &before, &local) {
+    Ok(hunks) => PublishFileDiff {
+      hunks: Some(hunks),
+      unavailable: None,
+    },
+    Err(reason) => PublishFileDiff::without(reason.map_or(BaseMissing, Into::into)),
   })
 }
 

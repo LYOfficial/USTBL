@@ -19,6 +19,7 @@ use crate::instance::helpers::modpack::multimc::snapshot::{
   COMPONENTS_FILE_NAME, SNAPSHOT_FILE_NAME,
 };
 use crate::instance::models::misc::{Instance, InstanceError, InstanceOrigin};
+use crate::storage::{write_atomic, Durability};
 use crate::tasks::download::DownloadParam;
 use crate::utils::fs::ensure_no_reparse_point;
 use async_trait::async_trait;
@@ -94,11 +95,12 @@ fn read_staging_meta(root: &Path) -> io::Result<Option<StagingMeta>> {
 }
 
 fn write_staging_meta(root: &Path, meta: &StagingMeta) -> io::Result<()> {
-  fs::create_dir_all(staging_dir(root)).at_in(&staging_dir(root), root)?;
+  let staging = staging_dir(root);
   let path = staging_meta_path(root);
-  let temp = path.with_extension("json.tmp");
-  fs::write(&temp, serde_json::to_vec_pretty(meta)?).at_in(&temp, root)?;
-  fs::rename(&temp, &path).at_in(&temp, root)
+  super::ensure_path(root, &path)?;
+  super::ensure_path(root, &staging)?;
+  fs::create_dir_all(&staging).at_in(&staging, root)?;
+  write_atomic(&path, &serde_json::to_vec_pretty(meta)?, Durability::NoSync).at_in(&path, root)
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Deserialize, Serialize)]
@@ -355,9 +357,13 @@ fn io_error(error: io::Error) -> crate::error::USTBLError {
 
 fn write_journal(root: &Path, journal: &Journal) -> io::Result<()> {
   let path = journal_path(root);
-  let temp = path.with_extension("json.tmp");
-  fs::write(&temp, serde_json::to_vec_pretty(journal)?).at_in(&temp, root)?;
-  fs::rename(&temp, &path).at_in(&temp, root)
+  super::ensure_path(root, &path)?;
+  write_atomic(
+    &path,
+    &serde_json::to_vec_pretty(journal)?,
+    Durability::Sync,
+  )
+  .at_in(&path, root)
 }
 
 fn read_journal(root: &Path) -> io::Result<Option<Journal>> {

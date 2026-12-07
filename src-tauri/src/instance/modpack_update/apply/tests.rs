@@ -185,7 +185,7 @@ impl UpdateEnv for FakeEnv {
       self.cancel.store(true, Ordering::SeqCst);
     }
     if self.break_journal_after_commit {
-      fs::create_dir_all(journal_path(&self.root).with_extension("json.tmp")).unwrap();
+      crate::storage::protect_write(&journal_path(&self.root));
     }
     let mut current = Instance {
       version_path: self.root.clone(),
@@ -3113,10 +3113,9 @@ async fn a_failed_committed_journal_write_does_not_roll_back_the_result() {
 
   assert_eq!(root.read("mods/old.jar").as_deref(), Some("old-v2"));
   assert_eq!(root.read("mods/gone.jar"), None);
-  if journal_path(&root.0).exists() {
-    assert_eq!(recover(&root.0).unwrap(), Recovery::CleanedUp);
-    assert_eq!(root.read("mods/old.jar").as_deref(), Some("old-v2"));
-  }
+  let journal = fs::read(last_backup_dir(&root.0).join(LAST_JOURNAL_NAME)).unwrap();
+  let journal: Journal = serde_json::from_slice(&journal).unwrap();
+  assert_eq!(journal.state, JournalState::Committing);
 }
 
 #[test]

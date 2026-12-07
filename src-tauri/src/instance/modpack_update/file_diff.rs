@@ -7,7 +7,7 @@ use super::merge::merge_text;
 use super::plan::UpdatePlan;
 use super::plan_cache::{self, PlanCache};
 use super::remote::{RemoteModpack, StoredFileSource, StoredRemoteFile};
-use super::text_diff::{lines_of, unified_diff_hiding, DiffHunk, CONTEXT_LINES};
+use super::text_diff::{diff_text_bytes, DiffHunk};
 use crate::error::USTBLResult;
 use crate::instance::helpers::modpack::text::{self, NotTextReason};
 use crate::instance::models::misc::{InstanceError, OriginPlatform};
@@ -170,23 +170,12 @@ impl ModpackFileDiff {
 /// The diff from `old` to `new`, both read as the update reads text. When
 /// neither is text, the reason is the old side's.
 pub(super) fn diff_bytes(path: &str, old: &[u8], new: &[u8]) -> ModpackFileDiff {
-  match (
-    text::normalize_text(path, old),
-    text::normalize_text(path, new),
-  ) {
-    (Some(old), Some(new)) => ModpackFileDiff {
-      hunks: Some(unified_diff_hiding(
-        &lines_of(&old),
-        &lines_of(&new),
-        CONTEXT_LINES,
-        &|_| false,
-      )),
+  match diff_text_bytes(path, old, new) {
+    Ok(hunks) => ModpackFileDiff {
+      hunks: Some(hunks),
       unavailable: None,
     },
-    _ => {
-      let reason = text::text_reason(path, old)
-        .and(text::text_reason(path, new))
-        .err();
+    Err(reason) => {
       ModpackFileDiff::unavailable(reason.map_or(FileDiffUnavailable::Unavailable, Into::into))
     }
   }

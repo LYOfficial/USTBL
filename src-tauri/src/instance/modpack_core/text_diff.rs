@@ -1,6 +1,7 @@
 //! Unified line diffs for showing changes, in the shape of `git diff`.
 
 use super::merge::line_hunks;
+use super::text::{self, NotTextReason};
 use serde::Serialize;
 
 /// Lines of unchanged text kept around each change.
@@ -62,6 +63,30 @@ pub struct Edit {
 /// The lines of a text as the diff and the local ignores count them.
 pub fn lines_of(text: &str) -> Vec<String> {
   text.lines().map(str::to_owned).collect()
+}
+
+/// Diff normalized text bytes, reporting the old side's reason if both fail.
+pub(crate) fn diff_text_bytes(
+  path: &str,
+  old: &[u8],
+  new: &[u8],
+) -> Result<Vec<DiffHunk>, Option<NotTextReason>> {
+  let (Some(old), Some(new)) = (
+    text::normalize_text(path, old),
+    text::normalize_text(path, new),
+  ) else {
+    return Err(
+      text::text_reason(path, old)
+        .and(text::text_reason(path, new))
+        .err(),
+    );
+  };
+  Ok(unified_diff_hiding(
+    &lines_of(&old),
+    &lines_of(&new),
+    CONTEXT_LINES,
+    &|_| false,
+  ))
 }
 
 /// The changes that turn `old` into `new`, positioned on both sides.

@@ -12,6 +12,7 @@ use crate::instance::models::misc::{Instance, InstanceError};
 use crate::launch::helpers::command_generator::max_memory_mb;
 use crate::launcher_config::helpers::misc::get_global_game_config;
 use crate::launcher_config::models::{GameConfig, MemoryInfo};
+use crate::storage::write_json_atomic;
 use crate::utils::sys_info::get_memory_info;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -142,15 +143,9 @@ pub fn read(root: &Path) -> Option<MemorySuggestion> {
 fn write(root: &Path, suggestion: &MemorySuggestion) -> USTBLResult<()> {
   let path = memory_path(root);
   super::ensure_path(root, &path)?;
-  let temporary = path.with_extension("json.tmp");
-  super::ensure_path(root, &temporary)?;
-  let bytes =
-    serde_json::to_vec_pretty(suggestion).map_err(|_| InstanceError::FileOperationError)?;
   let parent = path.parent().unwrap_or(root);
   super::ensure_path(root, parent)?;
-  fs::create_dir_all(parent).map_err(|_| InstanceError::FileOperationError)?;
-  fs::write(&temporary, bytes).map_err(|_| InstanceError::FileOperationError)?;
-  fs::rename(&temporary, &path).map_err(|_| InstanceError::FileOperationError)?;
+  write_json_atomic(&path, suggestion).map_err(|_| InstanceError::FileOperationError)?;
   Ok(())
 }
 
@@ -707,7 +702,7 @@ mod tests {
     // A later record replaces it.
     Recommendation::of(&remote(Some(4096), None)).record(&dir.0, "Pack");
     assert_eq!(read(&dir.0).unwrap().suggested_mb, 4096);
-    assert!(!memory_path(&dir.0).with_extension("json.tmp").exists());
+    assert_eq!(fs::read_dir(dir.0.join(UPDATE_DIR)).unwrap().count(), 1);
   }
 
   #[test]

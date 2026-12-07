@@ -10,6 +10,7 @@ use super::sources::{archive_path, LatestVersion, Payload};
 use crate::error::USTBLResult;
 use crate::file_error::AtPath;
 use crate::instance::models::misc::{InstanceError, InstanceOrigin, OriginPlatform, PackFormat};
+use crate::storage::{write_atomic, Durability};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -50,10 +51,7 @@ pub(crate) fn save_target(root: &Path, target: &LocalTarget) -> USTBLResult<()> 
   let parent = path.parent().unwrap();
   super::ensure_path(root, parent)?;
   fs::create_dir_all(parent).at_in(parent, root)?;
-  let temporary = path.with_extension("json.tmp");
-  super::ensure_path(root, &temporary)?;
-  fs::write(&temporary, serde_json::to_vec_pretty(target)?).at_in(&temporary, root)?;
-  fs::rename(&temporary, &path).at_in(&path, root)?;
+  write_atomic(&path, &serde_json::to_vec_pretty(target)?, Durability::Sync).at_in(&path, root)?;
   Ok(())
 }
 
