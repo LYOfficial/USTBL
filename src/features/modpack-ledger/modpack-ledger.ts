@@ -1,4 +1,3 @@
-import { ModLoaderType } from "@/enums/instance";
 import { CampusModpackProject } from "@/models/campus-modpack";
 import { InstanceSummary, OriginPlatform } from "@/models/instance/misc";
 import {
@@ -9,10 +8,7 @@ import {
   hasFollowableOrigin,
   isInstallingInstance,
 } from "@/utils/installing-instance";
-
-/** The slug the platforms use for a loader type. */
-export const loaderSlug = (loader: ModLoaderType): string =>
-  loader === ModLoaderType.Unknown ? "vanilla" : loader.toLowerCase();
+import { loaderSlug } from "@/utils/instance";
 
 /** An origin may reference a campus project by slug or by id. */
 export const campusProjectRefs = (project: CampusModpackProject): string[] => [
