@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState } from "react";
 import { useLauncherConfig } from "@/contexts/config";
-import { AccountService } from "@/services/account";
+import { useVustbAccount } from "@/contexts/vustb-account";
 
 const ACCOUNT_REQUIRED_MODAL_KEYS = new Set([
   "launch",
@@ -34,6 +34,7 @@ export const SharedModalContextProvider: React.FC<{
     Record<string, { isOpen: boolean; params: any }>
   >({});
   const { config } = useLauncherConfig();
+  const { refreshVustbAccount } = useVustbAccount();
 
   const openModalState = (key: string, params: any = {}) => {
     setModalStates((prev) => ({
@@ -44,9 +45,9 @@ export const SharedModalContextProvider: React.FC<{
   };
 
   const requireVustbAccount = (onAllowed: () => void) => {
-    void AccountService.retrieveVustbAccount()
-      .then((response) => {
-        if (response.status === "success" && response.data) {
+    void refreshVustbAccount()
+      .then((account) => {
+        if (account) {
           onAllowed();
         } else {
           openModalState("vustb-login-required", {});

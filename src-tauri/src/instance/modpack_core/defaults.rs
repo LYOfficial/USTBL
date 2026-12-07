@@ -1,10 +1,8 @@
-use crate::instance::modpack_core::keys::path_key;
+use crate::instance::modpack_core::keys::{path_key, DISABLED_SUFFIX};
 use crate::instance::modpack_core::published::{PreviousFile, PreviousRelease};
 use crate::instance::modpack_core::rules::{RemoteRule, RuleKind};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};
-
-const DISABLED_SUFFIX: &str = ".disabled";
 
 pub use crate::instance::modpack_core::change_core::DiskFile;
 

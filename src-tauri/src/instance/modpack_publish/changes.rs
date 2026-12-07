@@ -9,14 +9,13 @@ use crate::instance::models::misc::InstanceError;
 use crate::instance::modpack_core::base_store;
 use crate::instance::modpack_core::baseline::ModpackBaseline;
 use crate::instance::modpack_core::change_core::{self, ChangeClass, Judge, Spec};
-use crate::instance::modpack_core::keys::{path_key, DISABLED_SUFFIX};
+use crate::instance::modpack_core::keys::{
+  is_sha1, logical_disk_path, path_key, resolve_disk_variant,
+};
 use crate::instance::modpack_core::local_scan::LocalScanCache;
 use crate::instance::modpack_core::published::PreviousRelease;
-use crate::instance::modpack_core::text::{self, normalize_text, NotTextReason, MAX_TEXT_SIZE};
-use crate::instance::modpack_core::text_diff::{
-  lines_of, unified_diff_hiding, DiffHunk, CONTEXT_LINES,
-};
-use crate::instance::modpack_update::changes::logical_disk_path;
+use crate::instance::modpack_core::text::{self, NotTextReason};
+use crate::instance::modpack_core::text_diff::{diff_text_bytes, DiffHunk};
 use crate::instance::modpack_update::ignores;
 use serde::Serialize;
 use std::collections::HashSet;
@@ -42,35 +41,6 @@ pub struct PublishChange {
   /// The verified platform version used to recover a missing base copy.
   pub previous_version_id: Option<String>,
   pub previous_project_id: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PublishBaseCandidate {
-  pub path: String,
-  pub sha1: String,
-  pub size: u64,
-}
-
-/// Select the one remote object eligible for recovering a missing publish base.
-/// The caller performs the network operation only when this returns an index.
-pub fn select_publish_base(
-  has_base: bool,
-  path: &str,
-  sha1: &str,
-  local_size: Option<u64>,
-  remote: &[PublishBaseCandidate],
-) -> Option<usize> {
-  if has_base
-    || !text::is_text_path(path, &[])
-    || local_size.is_none_or(|size| size > MAX_TEXT_SIZE as u64)
-  {
-    return None;
-  }
-  remote.iter().position(|file| {
-    file.path.eq_ignore_ascii_case(path)
-      && file.sha1.eq_ignore_ascii_case(sha1)
-      && file.size <= MAX_TEXT_SIZE as u64
-  })
 }
 
 /// One entry per changed file. A file whose size differs from the previous
@@ -124,10 +94,6 @@ pub(super) fn locally_ignored(root: &Path, baseline: Option<&ModpackBaseline>) -
         .map(|path| path_key(logical_disk_path(path))),
     )
     .collect()
-}
-
-fn is_sha1(value: &str) -> bool {
-  value.len() == 40 && value.chars().all(|c| c.is_ascii_hexdigit())
 }
 
 /// Why the publish tree has no line diff to show for a file.
@@ -184,13 +150,7 @@ pub fn file_diff(root: &Path, path: &str, previous_sha1: &str) -> USTBLResult<Pu
   if !is_sha1(previous_sha1) {
     return Err(InstanceError::ModpackUpdateUnsupported.into());
   }
-  let enabled = root.join(path);
-  let disabled = root.join(format!("{path}{DISABLED_SUFFIX}"));
-  let file = if enabled.is_file() {
-    enabled
-  } else if disabled.is_file() {
-    disabled
-  } else {
+  let Some(file) = resolve_disk_variant(root, path) else {
     return Ok(PublishFileDiff::without(LocalMissing));
   };
   let Ok(meta) = std::fs::metadata(&file) else {
@@ -209,20 +169,12 @@ pub fn file_diff(root: &Path, path: &str, previous_sha1: &str) -> USTBLResult<Pu
   let Ok(Some(before)) = base_store::load(root, &previous_sha1.to_lowercase()) else {
     return Ok(PublishFileDiff::without(BaseMissing));
   };
-  let (Some(old), Some(new)) = (normalize_text(path, &before), normalize_text(path, &local)) else {
-    let reason = text::text_reason(path, &before).err();
-    return Ok(PublishFileDiff::without(
-      reason.map_or(BaseMissing, Into::into),
-    ));
-  };
-  Ok(PublishFileDiff {
-    hunks: Some(unified_diff_hiding(
-      &lines_of(&old),
-      &lines_of(&new),
-      CONTEXT_LINES,
-      &|_| false,
-    )),
-    unavailable: None,
+  Ok(match diff_text_bytes(path, &before, &local) {
+    Ok(hunks) => PublishFileDiff {
+      hunks: Some(hunks),
+      unavailable: None,
+    },
+    Err(reason) => PublishFileDiff::without(reason.map_or(BaseMissing, Into::into)),
   })
 }
 

@@ -3,7 +3,7 @@ mod cancel;
 pub mod changes;
 pub mod commands;
 mod components;
-pub mod defaults;
+pub use crate::instance::modpack_core::defaults;
 pub mod job;
 mod manifest;
 mod outcome;

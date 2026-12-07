@@ -4,6 +4,7 @@ use super::baseline::BaselineFile;
 use super::layout::UPDATE_DIR;
 use super::text::is_text_path;
 use crate::file_error::{tag, AtPath};
+use crate::storage::{write_atomic, Durability};
 use crate::utils::fs::ensure_no_reparse_point;
 use sha1::{Digest, Sha1};
 use std::fs;
@@ -47,12 +48,7 @@ pub fn store(root: &Path, file: &BaselineFile, bytes: &[u8]) -> io::Result<()> {
   fs::create_dir_all(&dir).at_in(&dir, root)?;
   let target = base_path(root, &file.sha1);
   ensure_safe_path(root, &target)?;
-  let temporary = target.with_extension(uuid::Uuid::new_v4().to_string());
-  ensure_safe_path(root, &temporary)?;
-  fs::write(&temporary, bytes).at_in(&temporary, root)?;
-  let result = fs::rename(&temporary, &target).at_in(&target, root);
-  let _ = fs::remove_file(temporary);
-  result
+  write_atomic(&target, bytes, Durability::Sync).at_in(&target, root)
 }
 
 /// Cache matching text files without deleting the previous baseline copies.
@@ -85,10 +81,7 @@ pub fn cache(root: &Path, files: &[BaselineFile]) -> io::Result<()> {
     let target = base_path(root, &file.sha1);
     ensure_safe_path(root, &target)?;
     if !target.exists() {
-      let temporary = target.with_extension("tmp");
-      ensure_safe_path(root, &temporary)?;
-      fs::write(&temporary, bytes).at_in(&temporary, root)?;
-      fs::rename(&temporary, &target).at_in(&target, root)?;
+      write_atomic(&target, &bytes, Durability::Sync).at_in(&target, root)?;
     }
   }
   Ok(())

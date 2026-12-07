@@ -1,5 +1,4 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { InstanceSubdirType } from "@/enums/instance";
 import { GameConfig, GameDirectory } from "@/models/config";
 import {
@@ -26,6 +25,7 @@ import {
 import { InvokeResponse } from "@/models/response";
 import { LocalModUpdatesPayload } from "@/utils/local-mod-updates";
 import { responseHandler } from "@/utils/response";
+import { subscribeWebviewEvent } from "@/utils/subscription";
 
 /**
  * Service class for managing instances and its local resources.
@@ -34,13 +34,7 @@ export class InstanceService {
   static onPlayTimeUpdated(
     callback: (payload: { instanceId: string; playTime: number }) => void
   ): () => void {
-    const unlisten = getCurrentWebview().listen<{
-      instanceId: string;
-      playTime: number;
-    }>("instance:play-time-updated", (event) => callback(event.payload));
-    return () => {
-      unlisten.then((removeListener) => removeListener());
-    };
+    return subscribeWebviewEvent("instance:play-time-updated", callback);
   }
 
   /**
@@ -50,13 +44,7 @@ export class InstanceService {
   static onLocalModUpdates(
     callback: (payload: LocalModUpdatesPayload) => void
   ): () => void {
-    const unlisten = getCurrentWebview().listen<LocalModUpdatesPayload>(
-      "ustbl:local-mod-updates",
-      (event) => callback(event.payload)
-    );
-    return () => {
-      unlisten.then((removeListener) => removeListener());
-    };
+    return subscribeWebviewEvent("ustbl:local-mod-updates", callback);
   }
 
   /**

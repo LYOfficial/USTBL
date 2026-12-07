@@ -2,6 +2,7 @@
 //! modpack, for platform packs and local imports alike.
 
 use super::*;
+use crate::storage::{write_atomic, Durability};
 
 /// A version's parsed remote, cached under the update folder. The archive of
 /// an Archive version is also kept next to it; a hit skips re-downloading,
@@ -123,10 +124,11 @@ pub fn write_remote_cache(root: &Path, cache: &RemoteCache) -> std::io::Result<(
     super::super::ensure_path(root, parent)?;
     fs::create_dir_all(parent)?;
   }
-  let temp = path.with_extension("json.tmp");
-  super::super::ensure_path(root, &temp)?;
-  fs::write(&temp, serde_json::to_vec_pretty(cache)?)?;
-  fs::rename(temp, path)
+  write_atomic(
+    &path,
+    &serde_json::to_vec_pretty(cache)?,
+    Durability::NoSync,
+  )
 }
 
 /// SHA-1 and size of one entry of an open archive, streamed.

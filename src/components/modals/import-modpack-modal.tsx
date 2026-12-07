@@ -16,7 +16,6 @@ import {
   useDisclosure,
 } from "@chakra-ui/react";
 import { t } from "i18next";
-import { useRouter } from "next/router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BeatLoader } from "react-spinners";
 import {
@@ -25,30 +24,22 @@ import {
 } from "@/components/common/option-item";
 import SegmentedControl from "@/components/common/segmented";
 import { InstanceBasicSettings } from "@/components/instance-basic-settings";
-import {
-  gameTypesToIcon,
-  loaderTypesToIcon,
-} from "@/components/modals/create-instance-modal";
 import { useLauncherConfig } from "@/contexts/config";
 import { useGlobalData } from "@/contexts/global-data";
 import { useToast } from "@/contexts/toast";
 import { ModLoaderType } from "@/enums/instance";
-import { runCampusInstall } from "@/features/campus-install/campus-install";
-import { localizeCampusInstallError } from "@/features/campus-install/campus-install-task";
+import { useCreateModpackInstance } from "@/features/campus-install/use-create-modpack-instance";
 import { ledgerLocalUpdatable } from "@/features/modpack-ledger/modpack-ledger";
 import { useLocalModpackUpdate } from "@/features/modpack-update/local-modpack-update";
 import { OptionalFilesList } from "@/features/modpack-update/optional-files-list";
-import { useFolderConflict } from "@/hooks/folder-conflict";
 import { ModpackMetaInfo } from "@/models/instance/misc";
 import {
   ModpackOptionalFile,
   ModpackUnofficialDownloads,
 } from "@/models/modpack-update";
-import { defaultModLoaderResourceInfo } from "@/models/resource";
-import { CampusModpackService } from "@/services/campus-modpack";
 import { InstanceService } from "@/services/instance";
 import { ModpackUpdateService } from "@/services/modpack-update";
-import { ResourceService } from "@/services/resource";
+import { gameTypesToIcon, loaderTypesToIcon } from "@/utils/instance";
 import { isDirNameInvalid, sanitizeFileName } from "@/utils/string";
 
 type ImportMode = "create" | "update";
@@ -63,11 +54,11 @@ const ImportModpackModal: React.FC<ImportModpackModalProps> = ({
 }) => {
   const { config } = useLauncherConfig();
   const { getInstanceList } = useGlobalData();
-  const { resolveFolder, folderConflictDialog } = useFolderConflict();
-  const router = useRouter();
   const toast = useToast();
   const primaryColor = config.appearance.theme.primaryColor;
   const { onClose } = modalProps;
+  const { createModpackInstance, folderConflictDialog } =
+    useCreateModpackInstance(onClose);
   const { updateFromPath, pickingId } = useLocalModpackUpdate();
 
   const [mode, setMode] = useState<ImportMode>("create");
@@ -176,37 +167,16 @@ const ImportModpackModal: React.FC<ImportModpackModalProps> = ({
             return;
           }
         }
-        // first get client resource info
-        const versionResp = await ResourceService.fetchGameVersionSpecific(
-          modpack.clientVersion
-        );
-        if (versionResp.status !== "success") {
-          toast({
-            title: versionResp.message,
-            description: versionResp.details,
-            status: "error",
-          });
-          return;
-        }
-        const clientResourceInfo = versionResp.data;
-
-        // The instance is created empty with the archive as its origin. The
-        // update engine installs the pack once the game client is ready, like
-        // any other modpack install.
         const label = modpack.version || modpack.name;
-        const folder = await resolveFolder(gameDirectory, name);
-        if (folder === null) return;
-        const createResp = await InstanceService.createInstance(
+        await createModpackInstance({
           gameDirectory,
-          folder,
+          name,
           description,
           iconSrc,
-          clientResourceInfo,
-          defaultModLoaderResourceInfo,
-          undefined,
-          false,
-          undefined,
-          {
+          gameVersion: modpack.clientVersion,
+          label,
+          optionalPicks,
+          origin: {
             platform: "local",
             projectId: modpack.name,
             versionId: "",
@@ -214,38 +184,8 @@ const ImportModpackModal: React.FC<ImportModpackModalProps> = ({
             label,
             loaderType: modpack.modLoader?.loaderType ?? ModLoaderType.Unknown,
             localPath: path,
-          }
-        );
-        if (createResp.status !== "success") {
-          toast({
-            title: createResp.message,
-            description: createResp.details,
-            status: "error",
-          });
-          return;
-        }
-        const instanceId = createResp.data;
-        const registered =
-          await CampusModpackService.registerCampusModpackInstall(
-            instanceId,
-            label,
-            optionalPicks
-          );
-        if (registered.status !== "success") {
-          toast({
-            title: t("Services.instance.installCampusModpack.error.title"),
-            description: localizeCampusInstallError(
-              t,
-              String(registered.raw_error ?? registered.details ?? "")
-            ),
-            status: "error",
-          });
-          return;
-        }
-        getInstanceList(true);
-        runCampusInstall({ instanceId, label }, toast, t);
-        onClose();
-        router.push("/downloads");
+          },
+        });
       } catch (error) {
         logger.error("Error creating instance:", error);
       } finally {
@@ -253,19 +193,15 @@ const ImportModpackModal: React.FC<ImportModpackModalProps> = ({
       }
     },
     [
+      createModpackInstance,
       description,
       gameDirectory,
-      getInstanceList,
       iconSrc,
-      onClose,
       onUnofficialOpen,
       modpack,
       name,
       optionalPicks,
       path,
-      resolveFolder,
-      router,
-      toast,
     ]
   );
 

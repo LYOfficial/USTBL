@@ -12,30 +12,23 @@ import {
   VStack,
   useDisclosure,
 } from "@chakra-ui/react";
-import { useRouter } from "next/router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { OptionItemGroup } from "@/components/common/option-item";
 import { InstanceBasicSettings } from "@/components/instance-basic-settings";
-import {
-  gameTypesToIcon,
-  loaderTypesToIcon,
-} from "@/components/modals/create-instance-modal";
 import { useLauncherConfig } from "@/contexts/config";
-import { useGlobalData } from "@/contexts/global-data";
-import { useToast } from "@/contexts/toast";
 import { ModLoaderType } from "@/enums/instance";
 import { OtherResourceSource } from "@/enums/resource";
-import { runCampusInstall } from "@/features/campus-install/campus-install";
-import { localizeCampusInstallError } from "@/features/campus-install/campus-install-task";
+import { useCreateModpackInstance } from "@/features/campus-install/use-create-modpack-instance";
 import { OptionalFilesList } from "@/features/modpack-update/optional-files-list";
-import { useFolderConflict } from "@/hooks/folder-conflict";
 import { ModpackOptionalFile } from "@/models/modpack-update";
 import { OtherResourceFileInfo } from "@/models/resource";
-import { CampusModpackService } from "@/services/campus-modpack";
-import { InstanceService } from "@/services/instance";
 import { ModpackUpdateService } from "@/services/modpack-update";
-import { ResourceService } from "@/services/resource";
+import {
+  gameTypesToIcon,
+  loaderTypeFromSlug,
+  loaderTypesToIcon,
+} from "@/utils/instance";
 import { isDirNameInvalid, sanitizeFileName } from "@/utils/string";
 
 interface InstallPlatformModpackModalProps extends Omit<
@@ -51,18 +44,6 @@ interface InstallPlatformModpackModalProps extends Omit<
   gameVersion: string;
 }
 
-const LOADER_TYPES: Record<string, ModLoaderType> = {
-  fabric: ModLoaderType.Fabric,
-  forge: ModLoaderType.Forge,
-  legacyforge: ModLoaderType.LegacyForge,
-  neoforge: ModLoaderType.NeoForge,
-  quilt: ModLoaderType.Quilt,
-  liteloader: ModLoaderType.LiteLoader,
-};
-
-const loaderTypeOf = (loader?: string): ModLoaderType =>
-  LOADER_TYPES[loader?.toLowerCase() ?? ""] ?? ModLoaderType.Unknown;
-
 const InstallPlatformModpackModal: React.FC<
   InstallPlatformModpackModalProps
 > = ({
@@ -77,13 +58,12 @@ const InstallPlatformModpackModal: React.FC<
 }) => {
   const { t } = useTranslation();
   const { config } = useLauncherConfig();
-  const { getInstanceList } = useGlobalData();
-  const { resolveFolder, folderConflictDialog } = useFolderConflict();
-  const router = useRouter();
-  const toast = useToast();
   const primaryColor = config.appearance.theme.primaryColor;
-  const { onClose } = modalProps;
-  const loaderType = loaderTypeOf(file.loader);
+  const { createModpackInstance, folderConflictDialog } =
+    useCreateModpackInstance(modalProps.onClose);
+  const loaderType =
+    loaderTypeFromSlug(file.loader?.toLowerCase() ?? "") ??
+    ModLoaderType.Unknown;
 
   const [name, setName] = useState(sanitizeFileName(projectName));
   const [description, setDescription] = useState(projectDescription);
@@ -142,38 +122,19 @@ const InstallPlatformModpackModal: React.FC<
     [file, gameVersion, t]
   );
 
-  const handleInstall = useCallback(async () => {
+  const handleInstall = async () => {
     if (!gameDirectory || isDirNameInvalid(name) !== 0) return;
     setIsLoading(true);
     try {
-      const gameResp =
-        await ResourceService.fetchGameVersionSpecific(gameVersion);
-      if (gameResp.status !== "success") {
-        toast({
-          title: gameResp.message,
-          description: gameResp.details,
-          status: "error",
-        });
-        return;
-      }
-      const folder = await resolveFolder(gameDirectory, name);
-      if (folder === null) return;
-      const createResp = await InstanceService.createInstance(
+      await createModpackInstance({
         gameDirectory,
-        folder,
+        name,
         description,
         iconSrc,
-        gameResp.data,
-        {
-          loaderType: ModLoaderType.Unknown,
-          version: "",
-          description: "",
-          stable: true,
-        },
-        undefined,
-        false,
-        undefined,
-        {
+        gameVersion,
+        label: file.name,
+        optionalPicks,
+        origin: {
           platform:
             source === OtherResourceSource.CurseForge
               ? "curseforge"
@@ -184,59 +145,12 @@ const InstallPlatformModpackModal: React.FC<
           url: file.downloadUrl,
           label: file.name,
           loaderType,
-        }
-      );
-      if (createResp.status !== "success") {
-        toast({
-          title: createResp.message,
-          description: createResp.details,
-          status: "error",
-        });
-        return;
-      }
-      const instanceId = createResp.data;
-      const registered =
-        await CampusModpackService.registerCampusModpackInstall(
-          instanceId,
-          file.name,
-          optionalPicks
-        );
-      if (registered.status !== "success") {
-        toast({
-          title: t("Services.instance.installCampusModpack.error.title"),
-          description: localizeCampusInstallError(
-            t,
-            String(registered.raw_error ?? registered.details ?? "")
-          ),
-          status: "error",
-        });
-        return;
-      }
-      getInstanceList(true);
-      runCampusInstall({ instanceId, label: file.name }, toast, t);
-      onClose();
-      router.push("/downloads");
+        },
+      });
     } finally {
       setIsLoading(false);
     }
-  }, [
-    description,
-    file,
-    gameDirectory,
-    gameVersion,
-    getInstanceList,
-    iconSrc,
-    loaderType,
-    name,
-    onClose,
-    optionalPicks,
-    projectId,
-    resolveFolder,
-    router,
-    source,
-    t,
-    toast,
-  ]);
+  };
 
   return (
     <>

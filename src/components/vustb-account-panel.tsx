@@ -10,10 +10,11 @@ import {
   VStack,
 } from "@chakra-ui/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LuCalendarCheck, LuRefreshCw } from "react-icons/lu";
 import { useGlobalData } from "@/contexts/global-data";
 import { useToast } from "@/contexts/toast";
+import { useVustbAccount } from "@/contexts/vustb-account";
 import { VustbAccount } from "@/models/vustb";
 import { AccountService } from "@/services/account";
 import { clearAllFriendMessages } from "@/services/friend-message-cache";
@@ -40,7 +41,11 @@ const VustbAccountPanel = ({
 }) => {
   const toast = useToast();
   const { getAuthServerList, getPlayerList } = useGlobalData();
-  const [account, setAccount] = useState<VustbAccount | null>(null);
+  const {
+    vustbAccount,
+    refreshVustbAccount,
+    setVustbAccount: setSharedVustbAccount,
+  } = useVustbAccount();
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isCheckingIn, setIsCheckingIn] = useState(false);
@@ -63,14 +68,18 @@ const VustbAccountPanel = ({
       );
     }
   };
+  const account = useMemo(
+    () => (vustbAccount ? withCachedAvatar(vustbAccount) : null),
+    [vustbAccount, withCachedAvatar]
+  );
+  const setAccount = setSharedVustbAccount;
 
   const loadAccount = useCallback(async () => {
     const request = ++accountRequest.current;
-    const response = await AccountService.retrieveVustbAccount();
-    if (request !== accountRequest.current || response.status !== "success")
-      return;
-    setAccount(response.data ? withCachedAvatar(response.data) : null);
-  }, [withCachedAvatar]);
+    const data = await refreshVustbAccount();
+    if (request !== accountRequest.current) return;
+    if (data) setSharedVustbAccount(withCachedAvatar(data));
+  }, [refreshVustbAccount, setSharedVustbAccount, withCachedAvatar]);
 
   useEffect(() => {
     const requests = accountRequest;

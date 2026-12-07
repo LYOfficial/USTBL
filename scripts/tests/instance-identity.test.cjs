@@ -87,36 +87,58 @@ test("changing a game directory name no longer rewrites instance detail routes",
   assert.match(modal, /\/instances\/list\/\$\{currentName\}/);
 });
 
-test("modals take the new instance id from createInstance", () => {
-  for (const file of [
-    "src/components/modals/import-modpack-modal.tsx",
-    "src/features/campus-install/install-campus-modpack-modal.tsx",
-    "src/components/modals/install-platform-modpack-modal.tsx",
-  ]) {
+const modpackModals = [
+  "src/components/modals/import-modpack-modal.tsx",
+  "src/features/campus-install/install-campus-modpack-modal.tsx",
+  "src/components/modals/install-platform-modpack-modal.tsx",
+];
+const modpackCreateHook =
+  "src/features/campus-install/use-create-modpack-instance.ts";
+
+test("modpack installs take the new instance id from createInstance", () => {
+  for (const file of modpackModals) {
     const source = read(file);
-    assert.match(source, /createResp\.data/, file);
+    assert.match(
+      source,
+      /const \{ createModpackInstance, folderConflictDialog \}\s*=\s*useCreateModpackInstance\(/,
+      file
+    );
+    assert.match(source, /await createModpackInstance\(/, file);
+    assert.doesNotMatch(source, /InstanceService\.createInstance\(/, file);
     assert.doesNotMatch(source, /\$\{gameDirectory\.name\}:\$\{name\}/, file);
   }
+  const hook = read(modpackCreateHook);
+  assert.match(hook, /const instanceId = createResp\.data/);
+  assert.match(hook, /registerCampusModpackInstall\(\s*instanceId,/);
+  assert.match(hook, /runCampusInstall\(\{ instanceId, label \}/);
+  assert.doesNotMatch(hook, /\$\{gameDirectory\.name\}:\$\{name\}/);
 });
 
 test("every instance creation entry checks the folder first", () => {
   for (const file of [
     "src/components/modals/create-instance-modal.tsx",
-    "src/components/modals/import-modpack-modal.tsx",
-    "src/features/campus-install/install-campus-modpack-modal.tsx",
-    "src/components/modals/install-platform-modpack-modal.tsx",
+    modpackCreateHook,
   ]) {
     const source = read(file);
     const check = source.indexOf("resolveFolder(");
     const create = source.indexOf("InstanceService.createInstance(");
     assert.ok(check !== -1 && check < create, file);
-    assert.match(source, /\{folderConflictDialog\}/, file);
     assert.match(
       source,
       /InstanceService\.createInstance\(\s*[\w.]+,\s*folder,/,
       `${file} must create with the resolved folder`
     );
   }
+  for (const file of [
+    "src/components/modals/create-instance-modal.tsx",
+    ...modpackModals,
+  ]) {
+    assert.match(read(file), /\{folderConflictDialog\}/, file);
+  }
+  assert.match(
+    read(modpackCreateHook),
+    /const folder = await resolveFolder\(gameDirectory, name\);\s*if \(folder === null\) return;/
+  );
 });
 
 test("a renamed-version suggestion swaps only the old label", () => {

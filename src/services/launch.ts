@@ -1,8 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { LaunchSelection, LaunchingState } from "@/models/launch";
 import { InvokeResponse } from "@/models/response";
 import { responseHandler } from "@/utils/response";
+import { subscribeWebviewEvent } from "@/utils/subscription";
 
 /**
  * Service class for launching process.
@@ -137,15 +137,6 @@ export class LaunchService {
    * @param callback The callback function to be called when the game log is output.
    */
   static onGameProcessOutput(callback: (payload: string) => void) {
-    const unlisten = getCurrentWebview().listen<string>(
-      "launch:game-process-output",
-      (event) => {
-        callback(event.payload);
-      }
-    );
-
-    return () => {
-      unlisten.then((f) => f());
-    };
+    return subscribeWebviewEvent("launch:game-process-output", callback);
   }
 }

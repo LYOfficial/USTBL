@@ -5,27 +5,24 @@
 
 use super::file_diff::RangeArchive;
 use super::preview::{preview_from_listing, PreviewRun};
-use super::range_zip::{read_listing, HttpSource, RangeSource, ZipListing};
+use super::range_manifest::{archive_source, read_manifest, RangedManifest};
+use super::range_zip::{RangeSource, ZipListing};
 use super::sources::{
   archive_facts, downloaded_archive, matching_remote_cache, plain_download, remote_dir,
   LatestVersion,
 };
 use crate::error::USTBLResult;
 use crate::instance::helpers::modpack::baseline::ModpackBaseline;
-use crate::instance::helpers::modpack::misc::{
-  parse_platform_manifest_entry, ManifestBox, PLATFORM_MANIFEST_ENTRIES,
-};
+use crate::instance::helpers::modpack::misc::{parse_platform_manifest_entry, ManifestBox};
 use crate::instance::models::misc::{InstanceError, InstanceOrigin, OriginPlatform};
-use crate::tasks::download::source_urls;
+use crate::storage::{write_atomic, Durability};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
-use tauri::{AppHandle, Manager};
-use tauri_plugin_http::reqwest;
+use tauri::AppHandle;
 
 const LISTING_SCHEMA: u32 = 1;
-const MAX_MANIFEST_BYTES: u64 = 32 * 1024 * 1024;
 
 /// What the archive's central directory and manifest said, kept per version
 /// next to (and apart from) the version's `RemoteCache`. It is the raw listing,
@@ -70,10 +67,7 @@ fn write_listing_cache(root: &Path, cache: &ListingCache) -> std::io::Result<()>
     super::ensure_path(root, parent)?;
     fs::create_dir_all(parent)?;
   }
-  let temp = path.with_extension("json.tmp");
-  super::ensure_path(root, &temp)?;
-  fs::write(&temp, serde_json::to_vec(cache)?)?;
-  fs::rename(temp, path)
+  write_atomic(&path, &serde_json::to_vec(cache)?, Durability::NoSync)
 }
 
 /// Whether the preview of `latest` is read by ranges, and from where: the URL
@@ -123,34 +117,27 @@ async fn listing_and_manifest(
       return Ok((cache.listing, manifest));
     }
   }
-  let listing = read_listing(source).await?;
-  for name in PLATFORM_MANIFEST_ENTRIES {
-    let Some(entry) = listing.find(name) else {
-      continue;
+  let RangedManifest {
+    listing,
+    manifest,
+    entry,
+    bytes,
+  } = read_manifest(source).await?;
+  if let Ok(text) = String::from_utf8(bytes) {
+    let cache = ListingCache {
+      schema: LISTING_SCHEMA,
+      platform,
+      version_id: version_id.to_string(),
+      archive_sha1: archive_sha1.to_string(),
+      listing: listing.clone(),
+      manifest_entry: entry.to_string(),
+      manifest: text,
     };
-    let bytes = listing
-      .read_entry_bytes(source, entry, MAX_MANIFEST_BYTES)
-      .await?;
-    let Some(manifest) = parse_platform_manifest_entry(name, &bytes) else {
-      continue;
-    };
-    if let Ok(text) = String::from_utf8(bytes) {
-      let cache = ListingCache {
-        schema: LISTING_SCHEMA,
-        platform,
-        version_id: version_id.to_string(),
-        archive_sha1: archive_sha1.to_string(),
-        listing: listing.clone(),
-        manifest_entry: name.to_string(),
-        manifest: text,
-      };
-      if let Err(error) = write_listing_cache(root, &cache) {
-        log::warn!("cannot write modpack listing cache: {error:?}");
-      }
+    if let Err(error) = write_listing_cache(root, &cache) {
+      log::warn!("cannot write modpack listing cache: {error:?}");
     }
-    return Ok((listing, manifest));
   }
-  Err(InstanceError::ModpackManifestParseError.into())
+  Ok((listing, manifest))
 }
 
 /// One entry of the archive a range preview listed, read again through byte
@@ -164,9 +151,9 @@ pub(super) async fn read_listed_entry(
 ) -> USTBLResult<Vec<u8>> {
   let param = plain_download(&range.url)?;
   let cached = load_listing_cache(root, range.platform, &range.version_id, &range.sha1);
-  let source = HttpSource::new(
-    app.state::<reqwest::Client>().inner().clone(),
-    source_urls(app, &param),
+  let source = archive_source(
+    app,
+    &param,
     cached.as_ref().map(|cache| cache.listing.total_len),
   );
   let (listing, _) = listing_and_manifest(
@@ -244,9 +231,9 @@ async fn attempt(
 ) -> USTBLResult<PreviewRun> {
   let param = plain_download(url)?;
   let cached = load_listing_cache(root, origin.platform, &latest.version_id, sha1);
-  let source = HttpSource::new(
-    app.state::<reqwest::Client>().inner().clone(),
-    source_urls(app, &param),
+  let source = archive_source(
+    app,
+    &param,
     cached.as_ref().map(|cache| cache.listing.total_len),
   );
   let (listing, manifest) = listing_and_manifest(

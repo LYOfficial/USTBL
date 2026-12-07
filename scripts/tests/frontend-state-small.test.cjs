@@ -35,14 +35,39 @@ test("the second shaderpack accordion reads and writes index one", () => {
 
 test("world-list failure clears worlds, not resource packs", () => {
   const source = read("src/contexts/instance.tsx");
-  const worldReader = block(source, "const handleRetrieveWorldList =", "(");
-  assert.match(worldReader, /setWorlds\(\[\]\)/);
-  assert.doesNotMatch(worldReader, /setResourcePacks/);
+  const listHook = block(source, "function useInstanceResourceList");
+  assert.match(listHook, /const \[items, setItems\] = useState<T\[\]>\(\)/);
+  assert.match(
+    listHook,
+    /status: "error",\s*\}\);\s*setItems\(\[\]\);\s*return \[\];/
+  );
+  assert.doesNotMatch(listHook, /setResourcePacks/);
+  assert.match(
+    source,
+    /\[getWorldList, isWorldListLoading, setWorlds\]\s*=\s*useInstanceResourceList\(\s*summaryIdRef,\s*InstanceService\.retrieveWorldList\b/
+  );
 });
 
 test("every resource reader uses an instance-and-generation check", () => {
   const source = read("src/contexts/instance.tsx");
-  assert.equal((source.match(/beginResourceRequest\("/g) || []).length, 7);
-  assert.equal((source.match(/isCurrentResourceRequest\("/g) || []).length, 7);
+  const listHook = block(source, "function useInstanceResourceList");
+  assert.match(listHook, /const requestGeneration = React\.useRef\(0\)/);
+  assert.match(
+    listHook,
+    /const id = instanceIdRef\.current;[\s\S]*const generation = \+\+requestGeneration\.current;\s*const response = await retrieve\(id\);\s*if \(\s*id !== instanceIdRef\.current \|\|\s*generation !== requestGeneration\.current\s*\) \{\s*return GetStateFlag\.Cancelled;/
+  );
+  const readers = Array.from(
+    source.matchAll(/useInstanceResourceList\(\s*summaryIdRef,\s*([\w.]+)/g),
+    (match) => match[1]
+  );
+  assert.deepEqual(readers.sort(), [
+    "InstanceService.retrieveResourcePackList",
+    "InstanceService.retrieveSchematicList",
+    "InstanceService.retrieveScreenshotList",
+    "InstanceService.retrieveServerResourcePackList",
+    "InstanceService.retrieveShaderPackList",
+    "InstanceService.retrieveWorldList",
+    "retrieveLocalMods",
+  ]);
   assert.match(source, /generation !== configRequest\.current/);
 });

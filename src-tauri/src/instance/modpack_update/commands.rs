@@ -70,6 +70,7 @@ use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_opener::reveal_item_in_dir;
 
+mod base_recovery;
 mod campus_record;
 mod change_detail;
 mod check;
@@ -79,9 +80,9 @@ mod first_install;
 mod guards;
 mod local_import;
 mod plan_apply;
-mod publish_base;
 mod targets;
 
+pub use base_recovery::recover_publish_base;
 pub use campus_record::*;
 pub use change_detail::*;
 pub use check::*;
@@ -91,7 +92,6 @@ pub use first_install::*;
 pub(crate) use guards::*;
 pub use local_import::*;
 pub use plan_apply::*;
-pub use publish_base::*;
 pub use targets::*;
 
 #[cfg(test)]

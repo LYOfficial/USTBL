@@ -18,6 +18,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::instance::helpers::modpack::curseforge::CurseForgeFileMeta;
+use crate::storage::{write_atomic, Durability};
 
 pub const CACHE_FILE_NAME: &str = "curseforge_file_meta.json";
 const CACHE_SCHEMA: u32 = 1;
@@ -142,9 +143,7 @@ impl FileMetaCache {
       schema: CACHE_SCHEMA,
       entries: &self.entries,
     })?;
-    let temp = path.with_extension("json.tmp");
-    fs::write(&temp, bytes)?;
-    fs::rename(&temp, path)
+    write_atomic(path, &bytes, Durability::NoSync)
   }
 }
 
@@ -182,7 +181,7 @@ mod tests {
 
     let loaded = FileMetaCache::load(&path);
     assert_eq!(loaded.get(42, 7), Some(meta(7)));
-    assert!(!path.with_extension("json.tmp").exists());
+    assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
     cleanup(&path);
   }
 

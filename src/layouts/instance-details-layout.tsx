@@ -1,6 +1,6 @@
 import { Button, HStack, Icon, Text, VStack } from "@chakra-ui/react";
 import { useRouter } from "next/router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { IconType } from "react-icons";
 import { FaRegStar, FaStar } from "react-icons/fa6";
@@ -32,10 +32,10 @@ import {
 import { useSharedModals } from "@/contexts/shared-modal";
 import { useTaskContext } from "@/contexts/task";
 import { useToast } from "@/contexts/toast";
+import { useVustbAccount } from "@/contexts/vustb-account";
 import { canDiscardRunningInstall } from "@/features/campus-install/campus-install-task";
 import { useDiscardCampusInstall } from "@/features/campus-install/discard-campus-install";
-import { VustbAccount, isVustbManager } from "@/models/vustb";
-import { AccountService } from "@/services/account";
+import { isVustbManager } from "@/models/vustb";
 import { InstanceService } from "@/services/instance";
 import { UtilsService } from "@/services/utils";
 import { isInstallingInstance } from "@/utils/installing-instance";
@@ -70,13 +70,7 @@ const InstanceDetailsLayoutContent: React.FC<{ children: React.ReactNode }> = ({
   const primaryColor = config.appearance.theme.primaryColor;
   const navBarType = config.general.functionality.instancesNavType;
 
-  const [vustbAccount, setVustbAccount] = useState<VustbAccount | null>(null);
-
-  useEffect(() => {
-    AccountService.retrieveVustbAccount().then((response) => {
-      if (response.status === "success") setVustbAccount(response.data);
-    });
-  }, []);
+  const { vustbAccount } = useVustbAccount();
 
   const handleCreateLaunchDesktopShortcut = useCallback(
     (instanceId: string) => {

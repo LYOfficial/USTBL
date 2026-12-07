@@ -1,5 +1,4 @@
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { SkinModel, TextureType } from "@/enums/account";
 import { AuthServer, DeviceAuthResponseInfo, Player } from "@/models/account";
 import { InvokeResponse } from "@/models/response";
@@ -16,6 +15,7 @@ import {
   VustbTexturePage,
 } from "@/models/vustb";
 import { responseHandler } from "@/utils/response";
+import { subscribeTauriEvent } from "@/utils/subscription";
 
 /**
  * Service class for managing accounts, players, and authentication servers.
@@ -134,18 +134,7 @@ export class AccountService {
   static onVustbFriendMessage(
     callback: (message: VustbFriendMessage) => void
   ): () => void {
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    void listen<VustbFriendMessage>("ustbl:friend-message", (event) => {
-      if (!disposed) callback(event.payload);
-    }).then((cleanup) => {
-      if (disposed) cleanup();
-      else unlisten = cleanup;
-    });
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
+    return subscribeTauriEvent("ustbl:friend-message", callback);
   }
 
   @responseHandler("account")

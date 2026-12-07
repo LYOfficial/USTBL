@@ -1,5 +1,4 @@
 import { invoke } from "@tauri-apps/api/core";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
   CampusInstallFinished,
   CampusInstallProgress,
@@ -19,6 +18,7 @@ import {
 import { PublishFileDiff } from "@/models/modpack-update";
 import { InvokeResponse } from "@/models/response";
 import { responseHandler } from "@/utils/response";
+import { subscribeWebviewEvent } from "@/utils/subscription";
 
 export class CampusModpackService {
   @responseHandler("instance")
@@ -93,37 +93,19 @@ export class CampusModpackService {
   static onInstallProgress(
     callback: (payload: CampusInstallProgress) => void
   ): () => void {
-    const unlisten = getCurrentWebview().listen<CampusInstallProgress>(
-      "modpack-update:progress",
-      (event) => callback(event.payload)
-    );
-    return () => {
-      unlisten.then((removeListener) => removeListener());
-    };
+    return subscribeWebviewEvent("modpack-update:progress", callback);
   }
 
   static onInstallFinished(
     callback: (payload: CampusInstallFinished) => void
   ): () => void {
-    const unlisten = getCurrentWebview().listen<CampusInstallFinished>(
-      "modpack-install:finished",
-      (event) => callback(event.payload)
-    );
-    return () => {
-      unlisten.then((removeListener) => removeListener());
-    };
+    return subscribeWebviewEvent("modpack-install:finished", callback);
   }
 
   static onInstallGroupsRemoved(
     callback: (groups: string[]) => void
   ): () => void {
-    const unlisten = getCurrentWebview().listen<string[]>(
-      "modpack-install:groups-removed",
-      (event) => callback(event.payload)
-    );
-    return () => {
-      unlisten.then((removeListener) => removeListener());
-    };
+    return subscribeWebviewEvent("modpack-install:groups-removed", callback);
   }
 
   /**
@@ -225,24 +207,12 @@ export class CampusModpackService {
   static onPublishFinished(
     callback: (payload: CampusPublishFinished) => void
   ): () => void {
-    const unlisten = getCurrentWebview().listen<CampusPublishFinished>(
-      "modpack-publish:finished",
-      (event) => callback(event.payload)
-    );
-    return () => {
-      unlisten.then((removeListener) => removeListener());
-    };
+    return subscribeWebviewEvent("modpack-publish:finished", callback);
   }
 
   static onPublishProgress(
     callback: (payload: CampusPublishProgress) => void
   ): () => void {
-    const unlisten = getCurrentWebview().listen<CampusPublishProgress>(
-      "modpack-publish:progress",
-      (event) => callback(event.payload)
-    );
-    return () => {
-      unlisten.then((removeListener) => removeListener());
-    };
+    return subscribeWebviewEvent("modpack-publish:progress", callback);
   }
 }

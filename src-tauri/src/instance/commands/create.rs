@@ -46,15 +46,7 @@ pub(super) async fn stage_local_archive(
   let (source, root) = (PathBuf::from(source), version_path.to_path_buf());
   tokio::task::spawn_blocking(move || {
     let (sha1, _) = hash_file(&source)?;
-    let target = crate::instance::modpack_update::sources::archive_path(&root, &sha1);
-    let parent = target
-      .parent()
-      .ok_or(InstanceError::FileCreationFailed)?
-      .to_path_buf();
-    fs::create_dir_all(&parent)?;
-    let temporary = target.with_extension("zip.part");
-    fs::copy(&source, &temporary)?;
-    fs::rename(&temporary, &target)?;
+    crate::instance::modpack_update::local_update::stage_archive(&source, &root, &sha1)?;
     Ok::<_, crate::error::USTBLError>(crate::instance::modpack_update::commands::InstallTarget {
       version_id: sha1.clone(),
       label,

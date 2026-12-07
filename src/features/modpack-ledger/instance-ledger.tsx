@@ -17,7 +17,6 @@ import {
   ledgerLocalInstances,
   ledgerScanned,
   ledgerUpdateDisabled,
-  loaderSlug,
 } from "@/features/modpack-ledger/modpack-ledger";
 import { useLocalModpackUpdate } from "@/features/modpack-update/local-modpack-update";
 import { InstanceSummary } from "@/models/instance/misc";
@@ -25,6 +24,7 @@ import {
   isInstallingInstance,
   shouldCheckInstance,
 } from "@/utils/installing-instance";
+import { loaderSlug } from "@/utils/instance";
 
 const BADGE_COLORS: Record<LedgerBadge, string> = {
   upToDate: "green",

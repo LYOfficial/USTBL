@@ -393,14 +393,27 @@ fn network_error(error: reqwest::Error) -> AccountError {
   AccountError::NetworkError
 }
 
-async fn get_authenticated<T: DeserializeOwned>(app: &AppHandle, endpoint: &str) -> USTBLResult<T> {
+async fn request_authenticated<B: Serialize + ?Sized, T: DeserializeOwned>(
+  app: &AppHandle,
+  method: reqwest::Method,
+  endpoint: &str,
+  body: Option<&B>,
+) -> USTBLResult<T> {
   let response = send_authenticated(app, |client, access_token| {
-    client
-      .get(format!("{VUSTB_ISSUER}{endpoint}"))
-      .bearer_auth(access_token)
+    let request = client
+      .request(method.clone(), format!("{VUSTB_ISSUER}{endpoint}"))
+      .bearer_auth(access_token);
+    match body {
+      Some(payload) => request.json(payload),
+      None => request,
+    }
   })
   .await?;
   parse_json_response(response, endpoint).await
+}
+
+async fn get_authenticated<T: DeserializeOwned>(app: &AppHandle, endpoint: &str) -> USTBLResult<T> {
+  request_authenticated::<(), T>(app, reqwest::Method::GET, endpoint, None).await
 }
 
 pub async fn post_authenticated<B: Serialize, T: DeserializeOwned>(
@@ -408,14 +421,7 @@ pub async fn post_authenticated<B: Serialize, T: DeserializeOwned>(
   endpoint: &str,
   body: &B,
 ) -> USTBLResult<T> {
-  let response = send_authenticated(app, |client, access_token| {
-    client
-      .post(format!("{VUSTB_ISSUER}{endpoint}"))
-      .bearer_auth(access_token)
-      .json(body)
-  })
-  .await?;
-  parse_json_response(response, endpoint).await
+  request_authenticated(app, reqwest::Method::POST, endpoint, Some(body)).await
 }
 
 pub async fn put_authenticated<B: Serialize, T: DeserializeOwned>(
@@ -423,14 +429,7 @@ pub async fn put_authenticated<B: Serialize, T: DeserializeOwned>(
   endpoint: &str,
   body: &B,
 ) -> USTBLResult<T> {
-  let response = send_authenticated(app, |client, access_token| {
-    client
-      .put(format!("{VUSTB_ISSUER}{endpoint}"))
-      .bearer_auth(access_token)
-      .json(body)
-  })
-  .await?;
-  parse_json_response(response, endpoint).await
+  request_authenticated(app, reqwest::Method::PUT, endpoint, Some(body)).await
 }
 
 pub async fn patch_authenticated<B: Serialize, T: DeserializeOwned>(
@@ -438,27 +437,39 @@ pub async fn patch_authenticated<B: Serialize, T: DeserializeOwned>(
   endpoint: &str,
   body: &B,
 ) -> USTBLResult<T> {
-  let response = send_authenticated(app, |client, access_token| {
-    client
-      .patch(format!("{VUSTB_ISSUER}{endpoint}"))
-      .bearer_auth(access_token)
-      .json(body)
-  })
-  .await?;
-  parse_json_response(response, endpoint).await
+  request_authenticated(app, reqwest::Method::PATCH, endpoint, Some(body)).await
 }
 
 pub async fn delete_authenticated<T: DeserializeOwned>(
   app: &AppHandle,
   endpoint: &str,
 ) -> USTBLResult<T> {
-  let response = send_authenticated(app, |client, access_token| {
-    client
-      .delete(format!("{VUSTB_ISSUER}{endpoint}"))
-      .bearer_auth(access_token)
-  })
-  .await?;
-  parse_json_response(response, endpoint).await
+  request_authenticated::<(), T>(app, reqwest::Method::DELETE, endpoint, None).await
+}
+
+fn build_vustb_account(
+  user_info: LauncherAccountResponse,
+  permission: UserInfoResponse,
+  profiles: ProfilesResponse,
+  player_id: String,
+) -> VustbAccount {
+  VustbAccount {
+    subject: user_info.id.to_string(),
+    username: if user_info.display_name.is_empty() {
+      user_info.username
+    } else {
+      user_info.display_name
+    },
+    avatar_url: absolute_vustb_url(user_info.avatar_url),
+    user_group: permission.user_group,
+    modpack_publish_enabled: permission.modpack_publish_enabled,
+    pixel_points: user_info.pixel_points,
+    shell_points: user_info.shell_points,
+    profiles: profiles.into_profiles(),
+    progression: user_info.progression,
+    last_checkin: user_info.last_checkin,
+    player_id,
+  }
 }
 
 pub async fn fetch_account(
@@ -472,23 +483,9 @@ pub async fn fetch_account(
     get_json_with_token(app, "/oauth/userinfo", access_token).await?;
   let profiles: ProfilesResponse =
     get_json_with_token(app, "/oauth/profiles", access_token).await?;
-  Ok(VustbAccount {
-    subject: user_info.id.to_string(),
-    username: if user_info.display_name.is_empty() {
-      user_info.username
-    } else {
-      user_info.display_name
-    },
-    avatar_url: absolute_vustb_url(user_info.avatar_url),
-    user_group: permission.user_group,
-    modpack_publish_enabled: permission.modpack_publish_enabled,
-    pixel_points: user_info.pixel_points,
-    shell_points: user_info.shell_points,
-    profiles: profiles.into_profiles(),
-    progression: user_info.progression,
-    last_checkin: user_info.last_checkin,
-    player_id,
-  })
+  Ok(build_vustb_account(
+    user_info, permission, profiles, player_id,
+  ))
 }
 
 pub async fn fetch_current_account(
@@ -498,23 +495,9 @@ pub async fn fetch_current_account(
   let user_info: LauncherAccountResponse = get_authenticated(app, "/api/launcher/account").await?;
   let permission: UserInfoResponse = get_authenticated(app, "/oauth/userinfo").await?;
   let profiles: ProfilesResponse = get_authenticated(app, "/oauth/profiles").await?;
-  Ok(VustbAccount {
-    subject: user_info.id.to_string(),
-    username: if user_info.display_name.is_empty() {
-      user_info.username
-    } else {
-      user_info.display_name
-    },
-    avatar_url: absolute_vustb_url(user_info.avatar_url),
-    user_group: permission.user_group,
-    modpack_publish_enabled: permission.modpack_publish_enabled,
-    pixel_points: user_info.pixel_points,
-    shell_points: user_info.shell_points,
-    profiles: profiles.into_profiles(),
-    progression: user_info.progression,
-    last_checkin: user_info.last_checkin,
-    player_id,
-  })
+  Ok(build_vustb_account(
+    user_info, permission, profiles, player_id,
+  ))
 }
 
 pub async fn checkin(app: &AppHandle, player_id: String) -> USTBLResult<VustbCheckinResult> {

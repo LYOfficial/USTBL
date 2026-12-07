@@ -43,22 +43,11 @@ import {
   defaultModLoaderResourceInfo,
 } from "@/models/resource";
 import { InstanceService } from "@/services/instance";
-import { parseModLoaderVersion } from "@/utils/instance";
-
-export const gameTypesToIcon: Record<string, string> = {
-  release: "/images/icons/JEIcon_Release.png",
-  snapshot: "/images/icons/JEIcon_Snapshot.png",
-  old_beta: "/images/icons/StoneOldBeta.png",
-  april_fools: "/images/icons/YellowGlazedTerracotta.png",
-};
-
-export const loaderTypesToIcon: Record<string, string> = {
-  Unknown: "",
-  Fabric: "/images/icons/Fabric.png",
-  Forge: "/images/icons/Anvil.png", // differ from that in mod-loader-selector
-  NeoForge: "/images/icons/NeoForge.png",
-  OptiFine: "/images/icons/OptiFine.png",
-};
+import {
+  gameTypesToIcon,
+  loaderTypesToIcon,
+  parseModLoaderVersion,
+} from "@/utils/instance";
 
 export const CreateInstanceModal: React.FC<Omit<ModalProps, "children">> = ({
   ...modalProps

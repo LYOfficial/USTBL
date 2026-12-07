@@ -1,9 +1,7 @@
-import { Box, Text } from "@chakra-ui/react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { BeatLoader } from "react-spinners";
 import { diffReasonKey } from "@/features/modpack-changes/diff-reason";
-import { DiffHunks } from "@/features/modpack-changes/diff-view";
+import { FileDiffBody } from "@/features/modpack-changes/file-diff-body";
 import { PublishChange } from "@/features/modpack-publish/modpack-publish-tree";
 import { PublishFileDiff } from "@/models/modpack-update";
 import { CampusModpackService } from "@/services/campus-modpack";
@@ -63,29 +61,27 @@ const PublishChangeDiff: React.FC<PublishChangeDiffProps> = ({
     local: formatByteSize(change.localSize ?? 0),
   };
 
-  if (diff === undefined) {
-    return <BeatLoader size={6} color="gray" />;
-  }
-  if (diff === null || diff.hunks === null || diff.hunks.length === 0) {
-    const reasonKey = diffReasonKey(diff?.unavailable);
-    return (
-      <Text fontSize="xs" className="secondary-text">
-        {t(
-          reasonKey ??
-            (diff === null
-              ? "PublishModpackModal.tree.diff.unavailable"
-              : diff.hunks === null
-                ? "PublishModpackModal.tree.diff.differs"
-                : "PublishModpackModal.tree.diff.formatOnly"),
-          sizes
-        )}
-      </Text>
-    );
-  }
+  const noticeText =
+    diff === undefined
+      ? null
+      : diff === null || diff.hunks === null || diff.hunks.length === 0
+        ? t(
+            diffReasonKey(diff?.unavailable) ??
+              (diff === null
+                ? "PublishModpackModal.tree.diff.unavailable"
+                : diff.hunks === null
+                  ? "PublishModpackModal.tree.diff.differs"
+                  : "PublishModpackModal.tree.diff.formatOnly"),
+            sizes
+          )
+        : null;
+
   return (
-    <Box maxH="64" overflow="auto" borderWidth="1px" borderRadius="md">
-      <DiffHunks hunks={diff.hunks} />
-    </Box>
+    <FileDiffBody
+      loading={diff === undefined}
+      hunks={diff?.hunks ?? null}
+      noticeText={noticeText}
+    />
   );
 };
 

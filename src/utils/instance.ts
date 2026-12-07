@@ -6,6 +6,32 @@ import { GameDirectory } from "@/models/config";
 import { InstanceSummary } from "@/models/instance/misc";
 import { isDirNameInvalid } from "@/utils/string";
 
+export const gameTypesToIcon: Record<string, string> = {
+  release: "/images/icons/JEIcon_Release.png",
+  snapshot: "/images/icons/JEIcon_Snapshot.png",
+  old_beta: "/images/icons/StoneOldBeta.png",
+  april_fools: "/images/icons/YellowGlazedTerracotta.png",
+};
+
+export const loaderTypesToIcon: Record<string, string> = {
+  Unknown: "",
+  Fabric: "/images/icons/Fabric.png",
+  Forge: "/images/icons/Anvil.png", // Differs from the loader selector icon.
+  NeoForge: "/images/icons/NeoForge.png",
+  OptiFine: "/images/icons/OptiFine.png",
+};
+
+/** The slug the platforms use for a loader type. */
+export const loaderSlug = (loader: ModLoaderType): string =>
+  loader === ModLoaderType.Unknown ? "vanilla" : loader.toLowerCase();
+
+const loaderTypesBySlug = new Map(
+  Object.values(ModLoaderType).map((loader) => [loaderSlug(loader), loader])
+);
+
+export const loaderTypeFromSlug = (slug: string): ModLoaderType | undefined =>
+  loaderTypesBySlug.get(slug);
+
 export const generateInstanceDesc = (instance: InstanceSummary) => {
   if (instance.modLoader.loaderType === ModLoaderType.Unknown) {
     return instance.version || "";

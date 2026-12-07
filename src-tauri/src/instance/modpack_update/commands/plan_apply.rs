@@ -234,16 +234,22 @@ pub(super) async fn plan_prepared(
       remote: run.remote,
     });
   }
-  let mut remote = resolve_remote(
+  let Comparison {
+    remote,
+    resolution,
+    finished,
+    ..
+  } = prepare_comparison(
     app,
-    &target.origin,
-    &target.root,
-    &target.instance.name,
+    target,
+    baseline,
     latest,
+    optional_choice,
+    ComparisonMode::Preview,
   )
   .await?;
-  let new_optional = optional::select(&mut remote, &target.root, baseline, optional_choice).new;
-  if requires_reinstall(baseline, &remote, is_fresh(&target.origin)) {
+  let new_optional = resolution.new;
+  let Some(FinishedComparison { prepared, .. }) = finished else {
     return Ok(PlannedRun {
       diff_sources: Default::default(),
       new_optional,
@@ -257,31 +263,8 @@ pub(super) async fn plan_prepared(
       restore_components: false,
       remote,
     });
-  }
-  let loader_change = compute_loader_change(&baseline.loader, &remote.loader);
-  let compared = compare(&target.root, baseline, &remote).await?;
-  if !compared.both_variants.is_empty() {
-    log::info!(
-      "modpack update plan refused: instance={} both variants on disk: {}",
-      target.instance.id,
-      compared.both_variants.join(", "),
-    );
-    return Err(InstanceError::ModpackUpdateBothVariants.into());
-  }
-  // Missing text bases are best effort; if any came back, the normalized
-  // comparison and the merge blocks change, so compare once more.
-  let compared = if recover_base_copies(app, target, baseline, &compared.diff.conflicts).await {
-    let again = compare(&target.root, baseline, &remote).await?;
-    if !again.both_variants.is_empty() {
-      return Err(InstanceError::ModpackUpdateBothVariants.into());
-    }
-    again
-  } else {
-    compared
   };
-  let remote_contents =
-    materialize_text_candidates(app, target, &remote, &compared.diff.conflicts).await?;
-  let prepared = finish(compared, &target.root, &remote, &remote_contents)?;
+  let loader_change = compute_loader_change(&baseline.loader, &remote.loader);
   let diff_sources = super::super::file_diff::collect_sources(&prepared.diff, &remote, None);
   Ok(PlannedRun {
     diff_sources,
@@ -295,6 +278,109 @@ pub(super) async fn plan_prepared(
     reinstall_required: false,
     restore_components: prepared.restore_components,
     remote,
+  })
+}
+
+#[derive(Clone, Copy)]
+enum ComparisonMode<'a> {
+  Preview,
+  Apply(&'a str),
+}
+
+impl ComparisonMode<'_> {
+  async fn run<T>(self, work: impl std::future::Future<Output = USTBLResult<T>>) -> USTBLResult<T> {
+    match self {
+      Self::Preview => work.await,
+      Self::Apply(instance_id) => until_install_cancelled(instance_id, work).await,
+    }
+  }
+}
+
+struct Comparison {
+  remote: RemoteModpack,
+  resolution: optional::Resolution,
+  action: ComponentAction,
+  /// An update that needs a fresh install has no in-place comparison.
+  finished: Option<FinishedComparison>,
+}
+
+struct FinishedComparison {
+  prepared: Prepared,
+  remote_contents: BTreeMap<String, Vec<u8>>,
+}
+
+/// The exact comparison used for a full preview and for a confirmed apply.
+/// Apply observes cancellation at each async step; preview is an abortable task.
+async fn prepare_comparison(
+  app: &AppHandle,
+  target: &Target,
+  baseline: &ModpackBaseline,
+  latest: &LatestVersion,
+  optional_choice: &[String],
+  mode: ComparisonMode<'_>,
+) -> USTBLResult<Comparison> {
+  let mut remote = mode
+    .run(resolve_remote(
+      app,
+      &target.origin,
+      &target.root,
+      &target.instance.name,
+      latest,
+    ))
+    .await?;
+  let resolution = optional::select(&mut remote, &target.root, baseline, optional_choice);
+  let action = component_action(baseline, &remote, is_fresh(&target.origin));
+  if action == ComponentAction::Reinstall {
+    return Ok(Comparison {
+      remote,
+      resolution,
+      action,
+      finished: None,
+    });
+  }
+  let compared = mode.run(compare(&target.root, baseline, &remote)).await?;
+  if !compared.both_variants.is_empty() {
+    let (operation, instance_id) = match mode {
+      ComparisonMode::Preview => ("plan", target.instance.id.as_str()),
+      ComparisonMode::Apply(instance_id) => ("apply", instance_id),
+    };
+    log::info!(
+      "modpack update {operation} refused: instance={instance_id} both variants on disk: {}",
+      compared.both_variants.join(", "),
+    );
+    return Err(InstanceError::ModpackUpdateBothVariants.into());
+  }
+  // Missing text bases are best effort; if any came back, the normalized
+  // comparison and the merge blocks change, so compare once more.
+  let recovered = mode
+    .run(async { Ok(recover_base_copies(app, target, baseline, &compared.diff.conflicts).await) })
+    .await?;
+  let compared = if recovered {
+    let again = mode.run(compare(&target.root, baseline, &remote)).await?;
+    if !again.both_variants.is_empty() {
+      return Err(InstanceError::ModpackUpdateBothVariants.into());
+    }
+    again
+  } else {
+    compared
+  };
+  let remote_contents = mode
+    .run(materialize_text_candidates(
+      app,
+      target,
+      &remote,
+      &compared.diff.conflicts,
+    ))
+    .await?;
+  let prepared = finish(compared, &target.root, &remote, &remote_contents)?;
+  Ok(Comparison {
+    remote,
+    resolution,
+    action,
+    finished: Some(FinishedComparison {
+      prepared,
+      remote_contents,
+    }),
   })
 }
 
@@ -611,7 +697,7 @@ pub(super) async fn plan_fresh_install(
 /// base is missing, so the conflict can be resolved block by block. Campus
 /// packs only; best effort, a failure leaves whole-file choices. Returns
 /// whether anything was actually recovered.
-pub(super) async fn recover_base_copies(
+async fn recover_base_copies(
   app: &AppHandle,
   target: &Target,
   baseline: &ModpackBaseline,
@@ -654,10 +740,6 @@ pub(super) async fn recover_base_copies(
       started: Instant::now(),
       tasks: None,
     };
-    let preview = target
-      .root
-      .join(super::super::remote::UPDATE_DIR)
-      .join(format!("base-recovery-{}", uuid::Uuid::new_v4()));
     let files: Vec<_> = remote
       .files
       .iter()
@@ -667,25 +749,15 @@ pub(super) async fn recover_base_copies(
           .any(|b| b.path == f.path && b.sha1 == f.key.sha1)
       })
       .collect();
-    let recovered = async {
-      let mut recovered = false;
-      ensure_update_path(&target.root, &preview)?;
-      env.progress(Stage::Locating);
-      prepare_packs(&files).await?;
-      let contents = read_remote_files(&env, &preview, &files).await?;
-      for (file, bytes) in files.into_iter().zip(contents) {
-        if let Some(base) = wanted.iter().find(|b| b.path == file.path) {
-          base_store::store(&target.root, base, &bytes)?;
-          recovered = true;
-        }
-      }
-      Ok::<_, crate::error::USTBLError>(recovered)
-    }
-    .await;
-    if ensure_update_path(&target.root, &preview).is_ok() {
-      let _ = tokio::fs::remove_dir_all(preview).await;
-    }
-    recovered
+    base_recovery::materialize_base_copies(
+      &env,
+      &target.root,
+      base_recovery::BaseCopies::Update {
+        files: &files,
+        wanted: &wanted,
+      },
+    )
+    .await
   }
   .await;
   match attempt {
@@ -885,23 +957,28 @@ pub(super) async fn apply_modpack_update_inner(
   let latest = until_install_cancelled(&instance_id, newest_version(&app, &target))
     .await?
     .ok_or(InstanceError::ModpackUpdateStale)?;
-  let mut remote = until_install_cancelled(
-    &instance_id,
-    resolve_remote(
-      &app,
-      &target.origin,
-      &target.root,
-      &target.instance.name,
-      &latest,
-    ),
+  let Comparison {
+    remote,
+    resolution,
+    action,
+    finished,
+  } = prepare_comparison(
+    &app,
+    &target,
+    &baseline,
+    &latest,
+    &optional_choice,
+    ComparisonMode::Apply(&instance_id),
   )
   .await?;
-  let resolution = optional::select(&mut remote, &target.root, &baseline, &optional_choice);
+  // The new text bytes fetched for the merge; `apply` caches them so a file
+  // that ends up differing from the new version (merged, or kept local) still
+  // has a base to diff against. Text files only; `store` re-validates.
+  let FinishedComparison {
+    prepared,
+    remote_contents: base_texts,
+  } = finished.ok_or(InstanceError::ModpackUpdateReinstallRequired)?;
   let fresh = is_fresh(&target.origin);
-  let action = component_action(&baseline, &remote, fresh);
-  if action == ComponentAction::Reinstall {
-    return Err(InstanceError::ModpackUpdateReinstallRequired.into());
-  }
   // A fresh instance has no chain yet, and a version whose component pack
   // differs from the recorded one changes it: the engine rebuilds the profile
   // from the version's own pack instead of switching the loader.
@@ -912,41 +989,6 @@ pub(super) async fn apply_modpack_update_inner(
   } else {
     baseline.component_refs()
   };
-  let compared =
-    until_install_cancelled(&instance_id, compare(&target.root, &baseline, &remote)).await?;
-  if !compared.both_variants.is_empty() {
-    log::info!(
-      "modpack update apply refused: instance={instance_id} both variants on disk: {}",
-      compared.both_variants.join(", "),
-    );
-    return Err(InstanceError::ModpackUpdateBothVariants.into());
-  }
-  let recovered_bases = until_install_cancelled(&instance_id, async {
-    Ok::<_, crate::error::USTBLError>(
-      recover_base_copies(&app, &target, &baseline, &compared.diff.conflicts).await,
-    )
-  })
-  .await?;
-  let compared = if recovered_bases {
-    let again =
-      until_install_cancelled(&instance_id, compare(&target.root, &baseline, &remote)).await?;
-    if !again.both_variants.is_empty() {
-      return Err(InstanceError::ModpackUpdateBothVariants.into());
-    }
-    again
-  } else {
-    compared
-  };
-  let remote_contents = until_install_cancelled(
-    &instance_id,
-    materialize_text_candidates(&app, &target, &remote, &compared.diff.conflicts),
-  )
-  .await?;
-  // The new text bytes fetched for the merge; `apply` caches them so a file
-  // that ends up differing from the new version (merged, or kept local) still
-  // has a base to diff against. Text files only; `store` re-validates.
-  let base_texts = remote_contents.clone();
-  let prepared = finish(compared, &target.root, &remote, &remote_contents)?;
   if prepared.plan_hash != plan_hash {
     let confirmed = until_install_cancelled(&instance_id, async {
       Ok::<_, crate::error::USTBLError>(

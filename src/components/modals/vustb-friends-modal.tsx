@@ -21,6 +21,7 @@ import {
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useState } from "react";
 import { LuExternalLink, LuRefreshCw, LuUsersRound } from "react-icons/lu";
+import { useVustbAccount } from "@/contexts/vustb-account";
 import { VustbFriend } from "@/models/vustb";
 import { AccountService } from "@/services/account";
 
@@ -35,6 +36,7 @@ const VustbFriendsModal = ({
   onClose,
   isTray = false,
 }: VustbFriendsModalProps) => {
+  const { refreshVustbAccount } = useVustbAccount();
   const [friends, setFriends] = useState<VustbFriend[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -42,8 +44,8 @@ const VustbFriendsModal = ({
   const loadFriends = useCallback(async () => {
     setIsLoading(true);
     setError("");
-    const accountResponse = await AccountService.retrieveVustbAccount();
-    if (accountResponse.status !== "success" || !accountResponse.data) {
+    const account = await refreshVustbAccount();
+    if (!account) {
       setFriends([]);
       setError("请先登录像素北科账号后查看好友列表。");
       setIsLoading(false);
@@ -67,7 +69,7 @@ const VustbFriendsModal = ({
       );
     }
     setIsLoading(false);
-  }, []);
+  }, [refreshVustbAccount]);
 
   useEffect(() => {
     if (!isOpen) return;

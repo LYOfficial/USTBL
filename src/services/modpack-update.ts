@@ -1,5 +1,4 @@
 import { invoke } from "@tauri-apps/api/core";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
   ModpackChangeDetail,
   ModpackConflictChoice,
@@ -14,6 +13,7 @@ import {
 } from "@/models/modpack-update";
 import { InvokeResponse } from "@/models/response";
 import { responseHandler } from "@/utils/response";
+import { subscribeWebviewEvent } from "@/utils/subscription";
 
 export class ModpackUpdateService {
   /**
@@ -177,13 +177,7 @@ export class ModpackUpdateService {
   static onUpdateFinished(
     callback: (payload: ModpackUpdateFinished) => void
   ): () => void {
-    const unlisten = getCurrentWebview().listen<ModpackUpdateFinished>(
-      "modpack-update:finished",
-      (event) => callback(event.payload)
-    );
-    return () => {
-      unlisten.then((removeListener) => removeListener());
-    };
+    return subscribeWebviewEvent("modpack-update:finished", callback);
   }
 
   /**

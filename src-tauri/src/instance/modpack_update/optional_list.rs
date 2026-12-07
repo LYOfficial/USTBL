@@ -1,37 +1,12 @@
 //! The optional files of a modpack version, listed before any instance exists.
 
 use super::optional::{self, OptionalFile};
-use super::range_zip::{read_listing, HttpSource, RangeSource};
+use super::range_manifest::{archive_source, read_manifest};
 use super::sources::{download_archive, plain_download};
 use crate::error::{USTBLError, USTBLResult};
-use crate::instance::helpers::modpack::misc::{
-  parse_platform_manifest, parse_platform_manifest_entry, ManifestBox, PLATFORM_MANIFEST_ENTRIES,
-};
-use crate::instance::models::misc::InstanceError;
-use crate::tasks::download::source_urls;
+use crate::instance::helpers::modpack::misc::{parse_platform_manifest, ManifestBox};
 use std::path::Path;
-use tauri::{AppHandle, Manager};
-use tauri_plugin_http::reqwest;
-
-const MAX_MANIFEST_BYTES: u64 = 32 * 1024 * 1024;
-
-/// Read the manifest out of an archive through byte ranges, without
-/// downloading it.
-async fn manifest_by_ranges(source: &dyn RangeSource) -> USTBLResult<ManifestBox> {
-  let listing = read_listing(source).await?;
-  for name in PLATFORM_MANIFEST_ENTRIES {
-    let Some(entry) = listing.find(name) else {
-      continue;
-    };
-    let bytes = listing
-      .read_entry_bytes(source, entry, MAX_MANIFEST_BYTES)
-      .await?;
-    if let Some(manifest) = parse_platform_manifest_entry(name, &bytes) {
-      return Ok(manifest);
-    }
-  }
-  Err(InstanceError::ModpackManifestParseError.into())
-}
+use tauri::AppHandle;
 
 /// List the optional files of the archive at `url`. The manifest is read by
 /// byte ranges when the server allows it, and from a downloaded copy of the
@@ -87,12 +62,8 @@ async fn optional_of_manifest(
 
 async fn ranged_manifest(app: &AppHandle, url: &str) -> USTBLResult<ManifestBox> {
   let param = plain_download(url)?;
-  let source = HttpSource::new(
-    app.state::<reqwest::Client>().inner().clone(),
-    source_urls(app, &param),
-    None,
-  );
-  manifest_by_ranges(&source).await
+  let source = archive_source(app, &param, None);
+  Ok(read_manifest(&source).await?.manifest)
 }
 
 async fn downloaded_manifest(app: &AppHandle, url: &str, sha1: &str) -> USTBLResult<ManifestBox> {
@@ -138,13 +109,13 @@ mod tests {
       false,
     );
     let source = BytesSource::new(zip);
-    let manifest = manifest_by_ranges(&source).await.unwrap();
+    let manifest = read_manifest(&source).await.unwrap().manifest;
     assert!(manifest.has_optional_files());
   }
 
   #[tokio::test]
   async fn an_archive_without_a_manifest_is_refused() {
     let zip = build_zip(&[TestEntry::new("readme.txt", b"x")], b"", false);
-    assert!(manifest_by_ranges(&BytesSource::new(zip)).await.is_err());
+    assert!(read_manifest(&BytesSource::new(zip)).await.is_err());
   }
 }
