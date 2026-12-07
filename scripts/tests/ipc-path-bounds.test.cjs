@@ -2,8 +2,11 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
-
-const root = path.join(__dirname, "../..");
+const {
+  root,
+  allSources,
+  registeredCommands,
+} = require("./helpers/source.cjs");
 
 function sourceFiles(directory) {
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -38,16 +41,9 @@ test("desktop capabilities keep URL opening and reveal, but no global path acces
 });
 
 test("the unused arbitrary recursive-directory deletion command stays removed", () => {
-  const lib = fs.readFileSync(path.join(root, "src-tauri/src/lib.rs"), "utf8");
-  const utils = fs.readFileSync(
-    path.join(root, "src-tauri/src/utils/commands.rs"),
-    "utf8"
+  assert.ok(
+    !registeredCommands().some((command) => command.endsWith("::delete_directory"))
   );
-  const service = fs.readFileSync(
-    path.join(root, "src/services/utils.ts"),
-    "utf8"
-  );
-  assert.doesNotMatch(lib, /commands::delete_directory/);
-  assert.doesNotMatch(utils, /fn delete_directory/);
-  assert.doesNotMatch(service, /deleteDirectory/);
+  assert.doesNotMatch(allSources("rust"), /fn delete_directory\b/);
+  assert.doesNotMatch(allSources("frontend"), /deleteDirectory/);
 });

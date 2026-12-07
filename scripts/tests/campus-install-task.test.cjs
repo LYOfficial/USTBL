@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const ts = require("typescript");
+const { loadTaskContext } = require("./helpers/task-context.cjs");
 
 function load(file, requireModule = () => ({})) {
   const exports = {};
@@ -38,7 +39,7 @@ const {
   campusInstallGroupLabel,
   campusInstallGroupInstanceId,
   canDiscardRunningInstall,
-} = load("src/utils/campus-install-task.ts", (name) =>
+} = load("src/features/campus-install/campus-install-task.ts", (name) =>
   name === "@/utils/file-error" ? fileError : {}
 );
 
@@ -142,19 +143,20 @@ test("task context applies removal events before repeated resume creation and ke
   const taskModel = load("src/models/task.ts");
   const taskState = load("src/utils/task-state.ts", (name) => {
     if (name === "@/models/task") return taskModel;
-    if (name === "@/utils/campus-install-task") {
-      return load("src/utils/campus-install-task.ts", (inner) =>
-        inner === "@/utils/file-error" ? fileError : {}
+    if (name === "@/features/campus-install/campus-install-task") {
+      return load(
+        "src/features/campus-install/campus-install-task.ts",
+        (inner) => (inner === "@/utils/file-error" ? fileError : {})
       );
     }
-    if (name === "@/utils/modpack-update-task") {
+    if (name === "@/features/modpack-update/modpack-update-task") {
       return {
         isModpackUpdateGroup: (group) => group.startsWith("modpack-update?"),
       };
     }
     return {};
   });
-  const context = load("src/contexts/task.tsx", (name) => {
+  const context = loadTaskContext(load, (name) => {
     if (name === "react") return { ...react, default: react };
     if (name === "next/router") return { useRouter: () => ({}) };
     if (name === "@chakra-ui/react")
@@ -168,11 +170,12 @@ test("task context applies removal events before repeated resume creation and ke
     if (name === "@/contexts/toast") return { useToast: () => () => {} };
     if (name === "@/models/task") return taskModel;
     if (name === "@/utils/task-state") return taskState;
-    if (name === "@/utils/campus-install-task")
-      return load("src/utils/campus-install-task.ts", (inner) =>
-        inner === "@/utils/file-error" ? fileError : {}
+    if (name === "@/features/campus-install/campus-install-task")
+      return load(
+        "src/features/campus-install/campus-install-task.ts",
+        (inner) => (inner === "@/utils/file-error" ? fileError : {})
       );
-    if (name === "@/utils/modpack-update-task")
+    if (name === "@/features/modpack-update/modpack-update-task")
       return {
         isModpackUpdateGroup: (group) => group.startsWith("modpack-update?"),
       };
@@ -235,8 +238,11 @@ test("task context applies removal events before repeated resume creation and ke
       states[0][0].taskDescs.map((task) => task.payload.filename),
       ["Preparing", "Locating", "Fetching", "WaitingClient", "Applying"]
     );
-    listeners.progress({ group, stage: "locating" });
-    assert.deepEqual(Object.keys(states[1]), [group]);
+    const progress = { group, stage: "locating" };
+    listeners.progress(progress);
+    const progressByGroup = states.find((state) => state?.[group] === progress);
+    assert.ok(progressByGroup);
+    assert.deepEqual(Object.keys(progressByGroup), [group]);
     previous = group;
   }
 });

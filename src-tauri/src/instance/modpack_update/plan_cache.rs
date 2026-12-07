@@ -2,8 +2,8 @@
 //! and the local files' stat fingerprint all match, the plan can be shown
 //! without hashing every managed file again.
 
-use super::commands::UpdatePlan;
 use super::file_diff::DiffSources;
+use super::plan::UpdatePlan;
 use super::remote::UPDATE_DIR;
 use sha1::{Digest, Sha1};
 use std::fs;
@@ -22,7 +22,7 @@ fn cache_path(root: &Path) -> PathBuf {
 
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PlanCache {
+pub(super) struct PlanCache {
   pub schema: u32,
   pub to_version_id: String,
   pub from_version_id: String,
@@ -67,7 +67,7 @@ impl PlanCache {
 /// Fingerprint over the on-disk state of `paths` and their `.disabled`
 /// variants: existence, size and modification time. Only stat calls; file
 /// contents are never read, so a change that keeps size and mtime is missed.
-pub fn fingerprint_paths(root: &Path, paths: &[String]) -> io::Result<String> {
+pub(super) fn fingerprint_paths(root: &Path, paths: &[String]) -> io::Result<String> {
   let mut entries = Vec::with_capacity(paths.len());
   for path in paths {
     for variant in [
@@ -110,7 +110,7 @@ pub fn fingerprint_paths(root: &Path, paths: &[String]) -> io::Result<String> {
   Ok(hex::encode(hasher.finalize()))
 }
 
-pub fn load_plan_cache(root: &Path) -> Option<PlanCache> {
+pub(super) fn load_plan_cache(root: &Path) -> Option<PlanCache> {
   let path = cache_path(root);
   super::ensure_path(root, &path).ok()?;
   let bytes = fs::read(path).ok()?;
@@ -121,7 +121,7 @@ pub fn load_plan_cache(root: &Path) -> Option<PlanCache> {
   Some(cache)
 }
 
-pub fn write_plan_cache(root: &Path, cache: &PlanCache) -> io::Result<()> {
+pub(super) fn write_plan_cache(root: &Path, cache: &PlanCache) -> io::Result<()> {
   let path = cache_path(root);
   super::ensure_path(root, &path)?;
   if let Some(parent) = path.parent() {
@@ -134,7 +134,7 @@ pub fn write_plan_cache(root: &Path, cache: &PlanCache) -> io::Result<()> {
   fs::rename(temp, path)
 }
 
-pub fn clear_plan_cache(root: &Path) {
+pub(super) fn clear_plan_cache(root: &Path) {
   let path = cache_path(root);
   if super::ensure_path(root, &path).is_ok() {
     let _ = fs::remove_file(path);
@@ -144,7 +144,7 @@ pub fn clear_plan_cache(root: &Path) {
 /// The paths a plan covers: every path either side lists, so a local edit
 /// outside the comparison (say a player-deleted file reappearing) changes the
 /// fingerprint.
-pub fn plan_paths(
+pub(super) fn plan_paths(
   baseline: &crate::instance::helpers::modpack::baseline::ModpackBaseline,
   remote: &super::remote::RemoteModpack,
 ) -> Vec<String> {
@@ -168,7 +168,7 @@ pub fn plan_paths(
 
 /// The sha1 over the baseline bytes as stored, identifying the install record
 /// the plan was computed against.
-pub fn baseline_sha1(
+pub(super) fn baseline_sha1(
   baseline: &crate::instance::helpers::modpack::baseline::ModpackBaseline,
 ) -> String {
   hex::encode(Sha1::digest(

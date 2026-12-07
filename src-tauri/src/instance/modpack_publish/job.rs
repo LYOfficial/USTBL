@@ -5,14 +5,12 @@
 //! own and shows on the task list next to the downloads. Everything it needs to
 //! start over after a failure or a restart is in the [`JobRecord`].
 
+use super::api::{authed_json, failure, failure_code, failure_detail, instance_of};
 use super::cancel::{apply_cancel, cancel_remote, CancelOutcome};
-use super::commands::{
-  adopt_published, authed_json, failure, failure_code, failure_detail, instance_of, PublishOutcome,
-};
 use super::manifest::PackObject;
+use super::outcome::{adopt_published, Adoption, PublishOutcome};
 use super::pack::{is_verified, mark_verified, rebuild_pack, verify_pack};
 use super::record::{jobs_dir, paths, JobRecord, Phase, RecordedUpload};
-use super::transfer::{report, SentBytes};
 use crate::error::{USTBLError, USTBLResult};
 use crate::file_error::AtPath;
 use crate::instance::models::misc::InstanceError;
@@ -34,6 +32,10 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio::time::{interval, sleep, MissedTickBehavior};
 use tokio_util::bytes::Bytes;
+
+/// Part concurrency used on resume, when the record (§9.1) carries none and
+/// there is no fresh `POST /versions` response to read it from (§14.1).
+pub(super) const DEFAULT_PART_CONCURRENCY: usize = 3;
 
 const FINISHED_EVENT: &str = "modpack-publish:finished";
 const PART_ATTEMPTS: u32 = 4;
@@ -896,7 +898,7 @@ impl PublishJob {
             )
             .await
           }
-          Err(_) => (super::commands::Adoption::RecordFailed, 0),
+          Err(_) => (Adoption::RecordFailed, 0),
         };
         JobRecord::remove(&jobs_dir(), &self.record.id);
         let outcome = PublishOutcome {
@@ -1104,7 +1106,7 @@ impl PublishJob {
     let (generation, received) = received_parts(&body, upload.generation);
     let concurrency = body["concurrency"]
       .as_u64()
-      .map_or(super::commands::DEFAULT_PART_CONCURRENCY, |n| n as usize);
+      .map_or(DEFAULT_PART_CONCURRENCY, |n| n as usize);
     Ok((generation, received, concurrency))
   }
 
@@ -1727,6 +1729,56 @@ fn emit_finished(
   );
 }
 
+/// Bytes of the pack on the platform plus those on their way, for one upload.
+///
+/// Counts what was handed to the HTTP stack, so it runs slightly ahead of what
+/// the server has taken; a chunk that fails is taken back out.
+#[derive(Debug)]
+struct SentBytes {
+  total: u64,
+  sent: AtomicU64,
+}
+
+impl SentBytes {
+  pub fn new(total: u64, already_stored: u64) -> Arc<Self> {
+    Arc::new(Self {
+      total,
+      sent: AtomicU64::new(already_stored.min(total)),
+    })
+  }
+
+  pub fn add(&self, bytes: u64) {
+    self.sent.fetch_add(bytes, Ordering::Relaxed);
+  }
+
+  pub fn take_back(&self, bytes: u64) {
+    let _ = self
+      .sent
+      .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |sent| {
+        Some(sent.saturating_sub(bytes))
+      });
+  }
+
+  pub fn done(&self) -> u64 {
+    self.sent.load(Ordering::Relaxed).min(self.total)
+  }
+}
+
+/// Tells the task list how far the upload got. Call once a second: the speed
+/// shown is bytes per reporting interval.
+pub fn report(handle: &Arc<RwLock<PTaskHandle>>, current: u64) {
+  let mut handle = handle.write().unwrap();
+  if !handle.status().is_in_progress() {
+    return;
+  }
+  let current = current as i64;
+  handle.desc.current = current;
+  let (id, group) = (handle.desc.task_id, handle.desc.task_group.clone());
+  handle
+    .reporter
+    .report_progress(id, group.as_deref(), current);
+}
+
 #[cfg(test)]
 mod tests {
   use super::super::record::RECORD_SCHEMA;
@@ -2080,5 +2132,24 @@ mod tests {
     assert!(CancellingToken::take("job-cancel-x").is_none());
     drop(token);
     assert!(!is_cancelling("job-cancel-x"));
+  }
+
+  #[test]
+  fn counts_up_to_the_total_and_takes_failed_bytes_back() {
+    let sent = SentBytes::new(100, 40);
+    assert_eq!(sent.done(), 40);
+    sent.add(50);
+    assert_eq!(sent.done(), 90);
+    sent.add(30);
+    assert_eq!(sent.done(), 100);
+    sent.take_back(60);
+    assert_eq!(sent.done(), 60);
+    sent.take_back(1000);
+    assert_eq!(sent.done(), 0);
+  }
+
+  #[test]
+  fn what_is_stored_already_never_exceeds_the_total() {
+    assert_eq!(SentBytes::new(10, 50).done(), 10);
   }
 }

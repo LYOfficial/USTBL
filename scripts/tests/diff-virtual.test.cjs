@@ -20,7 +20,7 @@ function load(file) {
   return module.exports;
 }
 
-const diff = load("src/utils/diff-virtual.ts");
+const diff = load("src/features/modpack-changes/diff-virtual.ts");
 
 const hunk = (lines) => ({ lines: Array.from({ length: lines }, () => ({})) });
 
@@ -72,7 +72,7 @@ test("text columns err wide for tabs and non-Latin text", () => {
 });
 
 test("DiffHunks picks the virtual path by row count and keeps the edit action", () => {
-  const source = read("src/components/common/diff-view.tsx");
+  const source = read("src/features/modpack-changes/diff-view.tsx");
   assert.match(source, /shouldVirtualizeDiff\(rowCount\)/);
   assert.match(source, /<VirtualDiffHunks/);
   assert.match(

@@ -19,8 +19,8 @@ function load(file) {
   )(exports, module, (name) =>
     name === "@/utils/path-tree"
       ? load("src/utils/path-tree.ts")
-      : name === "@/utils/diff-rank"
-        ? load("src/utils/diff-rank.ts")
+      : name === "@/features/modpack-changes/diff-rank"
+        ? load("src/features/modpack-changes/diff-rank.ts")
         : {}
   );
   return module.exports;
@@ -36,7 +36,7 @@ const {
   filterEntries,
   revealPath,
   splitByGroup,
-} = load("src/utils/modpack-change-detail.ts");
+} = load("src/features/modpack-changes/modpack-change-detail.ts");
 
 // Plan 《整合包本地改动明细》§3.3 and §5 are the source of every expectation.
 

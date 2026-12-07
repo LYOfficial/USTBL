@@ -13,7 +13,7 @@ use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const RECORD_SCHEMA: u32 = 2;
+pub(super) const RECORD_SCHEMA: u32 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -27,14 +27,14 @@ pub enum Phase {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RecordedFile {
+pub(super) struct RecordedFile {
   pub path: String,
   pub sha1: String,
   pub size: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RecordedObject {
+pub(super) struct RecordedObject {
   pub sha1: String,
   pub path: PathBuf,
   pub stored: bool,
@@ -61,7 +61,7 @@ impl From<&RecordedObject> for PackObject {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RecordedPack {
+pub(super) struct RecordedPack {
   pub sha1: String,
   pub size: u64,
 }
@@ -72,7 +72,7 @@ pub struct RecordedPack {
 /// into the record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RecordedUpload {
+pub(super) struct RecordedUpload {
   pub id: String,
   pub part_size: u64,
   pub part_count: u32,
@@ -81,7 +81,7 @@ pub struct RecordedUpload {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct JobRecord {
+pub(super) struct JobRecord {
   pub schema: u32,
   pub id: String,
   pub phase: Phase,
@@ -108,7 +108,7 @@ pub struct JobRecord {
   pub upload: Option<RecordedUpload>,
 }
 
-pub fn jobs_dir() -> PathBuf {
+pub(super) fn jobs_dir() -> PathBuf {
   crate::APP_DATA_DIR
     .get()
     .expect("APP_DATA_DIR is set at startup")
@@ -120,7 +120,7 @@ fn valid_id(id: &str) -> bool {
 }
 
 /// Where the pieces of one job live inside `dir`.
-pub struct JobPaths {
+pub(super) struct JobPaths {
   pub record: PathBuf,
   pub pack: PathBuf,
   pub work: PathBuf,

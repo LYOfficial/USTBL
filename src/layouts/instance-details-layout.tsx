@@ -32,12 +32,12 @@ import {
 import { useSharedModals } from "@/contexts/shared-modal";
 import { useTaskContext } from "@/contexts/task";
 import { useToast } from "@/contexts/toast";
-import { useDiscardCampusInstall } from "@/hooks/discard-campus-install";
+import { canDiscardRunningInstall } from "@/features/campus-install/campus-install-task";
+import { useDiscardCampusInstall } from "@/features/campus-install/discard-campus-install";
 import { VustbAccount, isVustbManager } from "@/models/vustb";
 import { AccountService } from "@/services/account";
 import { InstanceService } from "@/services/instance";
 import { UtilsService } from "@/services/utils";
-import { canDiscardRunningInstall } from "@/utils/campus-install-task";
 import { isInstallingInstance } from "@/utils/installing-instance";
 
 const InstanceDetailsLayout: React.FC<{ children: React.ReactNode }> = ({

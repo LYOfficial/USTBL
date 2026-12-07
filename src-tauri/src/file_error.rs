@@ -19,7 +19,7 @@
 //! callers can keep matching on `error.kind()`.
 
 use crate::instance::models::misc::InstanceError;
-use crate::instance::modpack_update::remote::UPDATE_DIR;
+use crate::instance::modpack_core::layout::UPDATE_DIR;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::io;

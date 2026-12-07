@@ -19,6 +19,7 @@
 use super::diff::DISABLED_SUFFIX;
 use super::remote::{safe_relative_path, FileSource, RemoteModpack, UPDATE_DIR};
 use crate::instance::helpers::modpack::baseline::{BaselineFileState, ModpackBaseline};
+use crate::instance::helpers::modpack::misc::ModpackDownload;
 use crate::storage::{recover_json, write_json_atomic};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -27,11 +28,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-pub const OPTIONAL_FILE: &str = "optional.json";
+const OPTIONAL_FILE: &str = "optional.json";
 const SCHEMA: u32 = 1;
 
 /// `path` without a trailing `.disabled`, whatever its case.
-pub fn without_disabled_suffix(mut path: String) -> String {
+pub(super) fn without_disabled_suffix(mut path: String) -> String {
   if path.to_lowercase().ends_with(DISABLED_SUFFIX) {
     path.truncate(path.len() - DISABLED_SUFFIX.len());
   }
@@ -108,7 +109,7 @@ pub fn write(root: &Path, record: &OptionalRecord) -> io::Result<()> {
 }
 
 /// The player's picks before an instance is installed.
-pub fn write_picks(root: &Path, selected: &[String]) -> io::Result<()> {
+pub(super) fn write_picks(root: &Path, selected: &[String]) -> io::Result<()> {
   let mut selected = selected.to_vec();
   selected.sort();
   selected.dedup();
@@ -120,6 +121,25 @@ pub fn write_picks(root: &Path, selected: &[String]) -> io::Result<()> {
       selected,
     },
   )
+}
+
+/// The downloads of a manifest that the update engine would track and the pack
+/// author marked optional, as the install dialog offers them.
+pub(super) fn optional_of_downloads(
+  downloads: &[ModpackDownload],
+  root: &Path,
+) -> Vec<OptionalFile> {
+  table(downloads.iter().filter_map(|download| {
+    // A download outside the instance is not installed, so there is nothing
+    // to choose. One without a hash or size is fetched and installed.
+    let relative = download.param.dest.strip_prefix(root).ok()?;
+    download.optional.then(|| {
+      let path = crate::instance::helpers::modpack::baseline::normalize_relative_path(
+        &relative.to_string_lossy(),
+      );
+      (download.select_key.clone(), without_disabled_suffix(path))
+    })
+  }))
 }
 
 /// The optional files among `downloads`, one per file, with distinct keys: a
@@ -145,7 +165,7 @@ pub fn table(entries: impl IntoIterator<Item = (String, String)>) -> Vec<Optiona
 /// Which optional files of a remote are chosen, and which of them the player
 /// has not been asked about yet.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Resolution {
+pub(super) struct Resolution {
   /// Keys of the chosen files.
   pub selected: BTreeSet<String>,
   /// Files the installed version did not have (all of them on a fresh
@@ -703,5 +723,32 @@ mod tests {
       &root.0,
       corrupt.as_bytes()
     ));
+  }
+
+  #[test]
+  fn downloads_without_a_hash_or_size_are_offered_and_outside_ones_are_not() {
+    let root = Path::new("instance");
+    let make = |dest: PathBuf, sha1: Option<&str>, size: Option<u64>| ModpackDownload {
+      param: DownloadParam {
+        src: url::Url::parse("https://example.test/a.jar").unwrap(),
+        dest,
+        sha1: sha1.map(String::from),
+        filename: None,
+        custom_headers: None,
+        transfer_options: Default::default(),
+      },
+      size,
+      optional: true,
+      select_key: "curseforge:1".into(),
+    };
+    let inside = || root.join("mods/a.jar");
+    for (sha1, size) in [(Some("a"), Some(1)), (None, Some(1)), (Some("a"), None)] {
+      assert_eq!(
+        optional_of_downloads(&[make(inside(), sha1, size)], root).len(),
+        1
+      );
+    }
+    let outside = make(PathBuf::from("elsewhere/a.jar"), Some("a"), Some(1));
+    assert!(optional_of_downloads(&[outside], root).is_empty());
   }
 }

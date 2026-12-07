@@ -18,16 +18,16 @@ function load(file) {
   )(exports, mod, (name) =>
     name === "@/utils/path-tree"
       ? load("src/utils/path-tree.ts")
-      : name === "@/utils/diff-rank"
-        ? load("src/utils/diff-rank.ts")
+      : name === "@/features/modpack-changes/diff-rank"
+        ? load("src/features/modpack-changes/diff-rank.ts")
         : {}
   );
   return mod.exports;
 }
 
-const { sortByRank } = load("src/utils/diff-rank.ts");
-const detail = load("src/utils/modpack-change-detail.ts");
-const order = load("src/utils/modpack-update-order.ts");
+const { sortByRank } = load("src/features/modpack-changes/diff-rank.ts");
+const detail = load("src/features/modpack-changes/modpack-change-detail.ts");
+const order = load("src/features/modpack-update/modpack-update-order.ts");
 
 test("sortByRank orders by rank, then compare, then original order", () => {
   const items = [

@@ -11,6 +11,7 @@ use crate::instance::models::misc::{
   Instance, InstanceError, ModLoaderType, ModpackFileList, SuggestedEntry,
 };
 use crate::resource::helpers::modrinth::fetch_remote_resource_by_local_modrinth;
+use crate::utils::fs::is_plain_name;
 use regex::RegexSet;
 use serde::{Deserialize, Serialize};
 use sha1::Digest;
@@ -232,8 +233,7 @@ pub fn list_files_at(root: &Path, instance_name: &str) -> USTBLResult<ModpackFil
   list_files_in(root, instance_name, None)
 }
 
-/// Directories whose new files count as local changes of a modpack instance.
-pub const CONTENT_DIRS: [&str; 3] = ["mods", "resourcepacks", "shaderpacks"];
+pub use crate::instance::modpack_core::layout::CONTENT_DIRS;
 
 /// `list_files` limited to the content directories. It applies the same
 /// filters as the full listing, so both agree on what a file is.
@@ -482,15 +482,6 @@ pub struct ComponentExport {
   pub entries: Vec<(String, String)>,
   /// Library files to store as `libraries/<name>`, with their path on disk.
   pub libraries: Vec<(String, PathBuf)>,
-}
-
-fn is_plain_name(name: &str) -> bool {
-  !name.is_empty()
-    && name != "."
-    && name != ".."
-    && name
-      .chars()
-      .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+'))
 }
 
 /// `instance.cfg` of the exported pack: what the pack declared, minus machine

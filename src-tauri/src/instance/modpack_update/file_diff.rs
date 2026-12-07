@@ -2,9 +2,9 @@
 //! them. The plan itself carries no contents; it only remembers, next to the
 //! plan cache, where the new text of each candidate file can be read from.
 
-use super::commands::UpdatePlan;
 use super::diff::{ChangeKind, Diff, FileChange};
 use super::merge::merge_text;
+use super::plan::UpdatePlan;
 use super::plan_cache::{self, PlanCache};
 use super::remote::{RemoteModpack, StoredFileSource, StoredRemoteFile};
 use super::text_diff::{lines_of, unified_diff_hiding, DiffHunk, CONTEXT_LINES};
@@ -18,7 +18,7 @@ use std::path::Path;
 /// The archive a preview read by byte ranges: enough to open it again.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RangeArchive {
+pub(super) struct RangeArchive {
   pub platform: OriginPlatform,
   pub version_id: String,
   pub url: String,
@@ -28,7 +28,7 @@ pub struct RangeArchive {
 /// Where the new content of the files a diff can be asked for is read from.
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DiffSources {
+pub(super) struct DiffSources {
   pub files: Vec<StoredRemoteFile>,
   /// Set when the files are `Listed` entries of this archive.
   #[serde(default)]
@@ -55,7 +55,7 @@ fn diffable(change: &FileChange) -> bool {
 }
 
 /// The sources of every diffable update and automatic merge of a plan.
-pub fn collect_sources(
+pub(super) fn collect_sources(
   diff: &Diff,
   remote: &RemoteModpack,
   range: Option<RangeArchive>,
@@ -90,14 +90,14 @@ pub fn collect_sources(
 
 /// What the diff of a path is between.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Side {
+pub(super) enum Side {
   /// The local file and the new version's file.
   Update,
   /// The local file and the result of merging the new version into it.
   Merged,
 }
 
-pub fn side_of(plan: &UpdatePlan, path: &str) -> Option<Side> {
+pub(super) fn side_of(plan: &UpdatePlan, path: &str) -> Option<Side> {
   let listed = |changes: &[FileChange]| {
     changes
       .iter()
@@ -114,7 +114,7 @@ pub fn side_of(plan: &UpdatePlan, path: &str) -> Option<Side> {
 
 /// The cached plan the dialog is showing, if it still is the current one:
 /// same hash, and the local files still look as they did when it was made.
-pub fn load_current(root: &Path, plan_hash: &str) -> USTBLResult<PlanCache> {
+pub(super) fn load_current(root: &Path, plan_hash: &str) -> USTBLResult<PlanCache> {
   let stale = || InstanceError::ModpackUpdateStale;
   let cache = plan_cache::load_plan_cache(root).ok_or_else(stale)?;
   if cache.plan.plan_hash != plan_hash {
@@ -169,7 +169,7 @@ impl ModpackFileDiff {
 
 /// The diff from `old` to `new`, both read as the update reads text. When
 /// neither is text, the reason is the old side's.
-pub fn diff_bytes(path: &str, old: &[u8], new: &[u8]) -> ModpackFileDiff {
+pub(super) fn diff_bytes(path: &str, old: &[u8], new: &[u8]) -> ModpackFileDiff {
   match (
     text::normalize_text(path, old),
     text::normalize_text(path, new),
@@ -193,7 +193,7 @@ pub fn diff_bytes(path: &str, old: &[u8], new: &[u8]) -> ModpackFileDiff {
 }
 
 /// The diff of a merged file: local text to the three-way merge result.
-pub fn merged_diff(path: &str, base: &[u8], local: &[u8], remote: &[u8]) -> ModpackFileDiff {
+pub(super) fn merged_diff(path: &str, base: &[u8], local: &[u8], remote: &[u8]) -> ModpackFileDiff {
   match merge_text(path, base, local, remote) {
     Ok(merged) => diff_bytes(path, local, &merged),
     Err(_) => ModpackFileDiff::unavailable(FileDiffUnavailable::Unavailable),

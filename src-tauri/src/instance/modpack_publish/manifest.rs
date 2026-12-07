@@ -2,8 +2,9 @@
 
 use super::components::ComponentPlan;
 use crate::instance::helpers::modpack::misc::is_launcher_metadata_path;
-use crate::instance::modpack_update::diff::{FileKey, DISABLED_SUFFIX};
-use crate::instance::modpack_update::remote::{RemoteRule, UPDATE_DIR};
+use crate::instance::modpack_core::keys::{FileKey, DISABLED_SUFFIX};
+use crate::instance::modpack_core::layout::UPDATE_DIR;
+use crate::instance::modpack_core::rules::RemoteRule;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -25,7 +26,7 @@ pub struct PublishFile {
 }
 
 /// Where the content of a file lives on disk.
-pub fn disk_path(path: &str, disabled: bool) -> String {
+pub(super) fn disk_path(path: &str, disabled: bool) -> String {
   if disabled {
     format!("{path}{DISABLED_SUFFIX}")
   } else {
@@ -40,7 +41,7 @@ const STORED_EXTENSIONS: [&str; 14] = [
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LocalFile {
+pub(super) struct LocalFile {
   /// The enabled name, as the manifest lists it.
   pub path: String,
   pub key: FileKey,
@@ -50,7 +51,7 @@ pub struct LocalFile {
 
 /// One object of the delta pack: the content with this hash, and where it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PackObject {
+pub(super) struct PackObject {
   pub sha1: String,
   pub path: PathBuf,
   /// Stored as is rather than deflated.
@@ -145,7 +146,7 @@ fn is_publishable(path: &str, instance_name: &str) -> bool {
 
 /// Whether a ticked file may ship in the requested state: only a mod under
 /// `mods/` can be published disabled.
-pub fn disabled_state_allowed(path: &str, disabled: bool) -> bool {
+pub(super) fn disabled_state_allowed(path: &str, disabled: bool) -> bool {
   !disabled || path.to_lowercase().starts_with("mods/")
 }
 
@@ -189,7 +190,7 @@ pub fn plan_files(
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::instance::modpack_update::remote::{RuleKind, RuleState};
+  use crate::instance::modpack_core::rules::{RuleKind, RuleState};
 
   fn file(path: &str, sha1: &str, size: u64) -> LocalFile {
     LocalFile {

@@ -53,7 +53,7 @@ const {
   toPublishPayload,
   toggleCategory,
   viewOf,
-} = load("src/utils/modpack-publish-tree.ts");
+} = load("src/features/modpack-publish/modpack-publish-tree.ts");
 
 const categorizeChanges = (changes, ghosts, previous, view, context) =>
   categorizeChangesRaw(
@@ -1173,7 +1173,7 @@ test("setOnceUnder leaves once marks on files that are not published", () => {
 
 test("publish tree rows show no once text and keep one box column", () => {
   const source = fs.readFileSync(
-    path.join(__dirname, "../../src/components/common/publish-file-tree.tsx"),
+    path.join(__dirname, "../../src/features/modpack-publish/publish-file-tree.tsx"),
     "utf8"
   );
   // Only the tooltip's first line may render the text as a child.

@@ -24,24 +24,12 @@ import { CommonIconButton } from "@/components/common/common-icon-button";
 import Empty from "@/components/common/empty";
 import { OptionItem, OptionItemGroup } from "@/components/common/option-item";
 import { Section } from "@/components/common/section";
-import { UnfinishedInstalls } from "@/components/unfinished-installs";
-import { UnfinishedPublishes } from "@/components/unfinished-publishes";
 import { useLauncherConfig } from "@/contexts/config";
 import { useGlobalData } from "@/contexts/global-data";
 import { useSharedModals } from "@/contexts/shared-modal";
 import { destOf, parseTaskGroup, useTaskContext } from "@/contexts/task";
 import { useToast } from "@/contexts/toast";
 import { InstanceError } from "@/enums/service-error";
-import { useDiscardCampusInstall } from "@/hooks/discard-campus-install";
-import {
-  GTaskEventStatusEnums,
-  TaskDesc,
-  TaskDescStatusEnums,
-  TaskGroupDesc,
-  TaskParam,
-  TaskTypeEnums,
-} from "@/models/task";
-import { ModpackUpdateService } from "@/services/modpack-update";
 import {
   campusInstallCardState,
   campusInstallGroupInstanceId,
@@ -52,13 +40,25 @@ import {
   canDiscardRunningInstall,
   isCampusInstallGroup,
   localizeCampusInstallError,
-} from "@/utils/campus-install-task";
-import { formatTimeInterval } from "@/utils/datetime";
-import { localizeFileError } from "@/utils/file-error";
+} from "@/features/campus-install/campus-install-task";
+import { useDiscardCampusInstall } from "@/features/campus-install/discard-campus-install";
+import { UnfinishedInstalls } from "@/features/campus-install/unfinished-installs";
+import { UnfinishedPublishes } from "@/features/modpack-publish/unfinished-publishes";
 import {
   isModpackUpdateGroup,
   localizeModpackUpdateError,
-} from "@/utils/modpack-update-task";
+} from "@/features/modpack-update/modpack-update-task";
+import {
+  GTaskEventStatusEnums,
+  TaskDesc,
+  TaskDescStatusEnums,
+  TaskGroupDesc,
+  TaskParam,
+  TaskTypeEnums,
+} from "@/models/task";
+import { ModpackUpdateService } from "@/services/modpack-update";
+import { formatTimeInterval } from "@/utils/datetime";
+import { localizeFileError } from "@/utils/file-error";
 import { formatByteSize } from "@/utils/string";
 
 export const DownloadTasksPage = () => {

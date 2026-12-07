@@ -49,13 +49,13 @@ new Function(
   ).outputText
 )(exportsFor, (id) => {
   if (id === "@/models/task") return enums;
-  if (id === "@/utils/campus-install-task") {
+  if (id === "@/features/campus-install/campus-install-task") {
     return {
       compareCampusInstallStages: () => 0,
       isCampusInstallGroup: () => false,
     };
   }
-  if (id === "@/utils/modpack-update-task") {
+  if (id === "@/features/modpack-update/modpack-update-task") {
     return { isModpackUpdateGroup: () => false };
   }
   throw new Error(id);

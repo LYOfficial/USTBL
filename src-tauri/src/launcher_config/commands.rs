@@ -380,10 +380,9 @@ pub async fn check_game_directory(app: AppHandle, dir: String) -> USTBLResult<St
   Ok("".to_string())
 }
 
+/// Fails closed: a path whose metadata cannot be read counts as a link.
 fn has_reparse_point(path: &Path) -> bool {
-  fs::symlink_metadata(path)
-    .map(|metadata| metadata.file_type().is_symlink())
-    .unwrap_or(false)
+  crate::utils::fs::is_reparse_point(path).unwrap_or(true)
 }
 
 fn safe_download_path(root: &Path, dest: &Path) -> bool {
@@ -393,14 +392,10 @@ fn safe_download_path(root: &Path, dest: &Path) -> bool {
   let Ok(relative) = dest.strip_prefix(root) else {
     return false;
   };
-  let mut current = root.to_path_buf();
-  for component in relative.components() {
-    current.push(component);
-    if has_reparse_point(&current) {
-      return false;
-    }
-  }
-  true
+  relative
+    .components()
+    .all(|component| matches!(component, std::path::Component::Normal(_)))
+    && crate::utils::fs::ensure_no_reparse_point(root, dest).is_ok()
 }
 
 fn delete_downloaded_file(root: &Path, dest: &Path) -> std::io::Result<()> {
@@ -718,6 +713,35 @@ mod download_cache_tests {
     clear_cache_records(&dir.0).unwrap();
     assert!(dest.exists());
     assert!(!record.exists());
+  }
+
+  #[test]
+  fn a_record_cannot_climb_out_of_the_cache_with_parent_components() {
+    let dir = TempDir::new("cache-parent");
+    let outside = TempDir::new("cache-parent-file");
+    let dest = outside.0.join("outside.jar");
+    let record = dir.0.join("task-4.json");
+    fs::write(&dest, b"outside").unwrap();
+    let climbing = dir
+      .0
+      .join("..")
+      .join(outside.0.file_name().unwrap())
+      .join("outside.jar");
+    write_record(&record, climbing);
+    clear_cache_records(&dir.0).unwrap();
+    assert!(dest.exists());
+    assert!(!record.exists());
+  }
+
+  #[test]
+  fn unreadable_metadata_counts_as_a_reparse_point() {
+    let path = Path::new("cache\0probe");
+    assert!(crate::utils::fs::is_reparse_point(path).is_err());
+    assert!(has_reparse_point(path));
+    assert!(!safe_download_path(
+      Path::new("cache"),
+      &Path::new("cache").join("a\0b")
+    ));
   }
 
   #[cfg(windows)]

@@ -25,6 +25,27 @@ pub fn is_plain_file_name(path: &Path) -> bool {
     && path.file_name().is_some()
 }
 
+/// A single token that is safe to embed in a file name, such as a loader
+/// version: no separators, drive colons, NUL or `..`.
+pub fn is_safe_path_token(value: &str) -> bool {
+  !value.is_empty()
+    && value != "."
+    && value != ".."
+    && !value.contains("..")
+    && !value.contains(['/', '\\', ':', '\0'])
+}
+
+/// A single file name of the plain character set component packs use:
+/// ASCII letters, digits and `._-+`, and not `.` or `..`.
+pub fn is_plain_name(name: &str) -> bool {
+  !name.is_empty()
+    && name != "."
+    && name != ".."
+    && name
+      .chars()
+      .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+'))
+}
+
 fn same_component(left: &std::path::Component<'_>, right: &std::path::Component<'_>) -> bool {
   #[cfg(windows)]
   {
@@ -82,6 +103,16 @@ pub fn same_existing_path(left: &Path, right: &Path) -> bool {
   canonical_path_eq(&left, &right)
 }
 
+/// Whether `path` itself is a symlink or junction. A missing path is not one;
+/// any other metadata error is returned so callers fail closed.
+pub fn is_reparse_point(path: &Path) -> io::Result<bool> {
+  match fs::symlink_metadata(path) {
+    Ok(metadata) => Ok(metadata.file_type().is_symlink()),
+    Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+    Err(error) => Err(error),
+  }
+}
+
 /// Walk every component from the trusted `root` down to `path` and refuse any
 /// reparse point, so a lexically safe path cannot be redirected outside `root`.
 /// Missing trailing components are allowed for paths that are about to be
@@ -96,12 +127,7 @@ pub fn ensure_no_reparse_point(root: &Path, path: &Path) -> io::Result<()> {
   let mut current = root.to_path_buf();
   for component in relative.components() {
     current.push(component);
-    let is_reparse = match fs::symlink_metadata(&current) {
-      Ok(metadata) => metadata.file_type().is_symlink(),
-      Err(error) if error.kind() == io::ErrorKind::NotFound => false,
-      Err(error) => return Err(error),
-    };
-    if is_reparse {
+    if is_reparse_point(&current)? {
       log::warn!(
         "Refused a path through a reparse point: {}",
         current.display()
@@ -702,6 +728,16 @@ impl Drop for RemoveDirGuard {
 mod path_bounds_tests {
   use super::*;
   use crate::storage::test_support::TempDir;
+
+  #[test]
+  fn a_plain_name_is_one_component_of_the_plain_character_set() {
+    for name in ["net.minecraft", "lwjgl-3.3.1+natives.jar", "a_b"] {
+      assert!(is_plain_name(name), "{name}");
+    }
+    for name in ["", ".", "..", "a/b", "a\\b", "c:", "a b", "名字"] {
+      assert!(!is_plain_name(name), "{name}");
+    }
+  }
 
   #[test]
   fn only_a_single_normal_component_is_a_plain_file_name() {

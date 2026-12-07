@@ -26,7 +26,7 @@ function load(file, requireModule = () => ({})) {
 const read = (file) =>
   fs.readFileSync(path.join(__dirname, "../../", file), "utf8");
 const helpers = load("src/utils/installing-instance.ts");
-const ledger = load("src/utils/modpack-ledger.ts", (name) =>
+const ledger = load("src/features/modpack-ledger/modpack-ledger.ts", (name) =>
   name === "@/utils/installing-instance"
     ? helpers
     : { ModLoaderType: { Unknown: "Unknown" } }
@@ -78,7 +78,7 @@ test("updatable local imports are the ledger's local rows that are not installin
 });
 
 test("the ledger's local rows open the changes dialog and are scanned", () => {
-  const source = read("src/components/sync/instance-ledger.tsx");
+  const source = read("src/features/modpack-ledger/instance-ledger.tsx");
   assert.match(source, /ledgerLocalChangesDisabled\(instance, check\)/);
   assert.match(source, /openSharedModal\("modpack-local-changes"/);
   assert.match(source, /\[followedKey, localKey\]/);
@@ -86,7 +86,7 @@ test("the ledger's local rows open the changes dialog and are scanned", () => {
 
 test("the import dialog switches to updating an existing instance through the shared staging", () => {
   const modal = read("src/components/modals/import-modpack-modal.tsx");
-  const hook = read("src/hooks/local-modpack-update.tsx");
+  const hook = read("src/features/modpack-update/local-modpack-update.tsx");
   // Mode switch with create as the default.
   assert.match(modal, /useState<ImportMode>\("create"\)/);
   assert.match(modal, /ImportModpackModal\.mode\.update/);
@@ -112,7 +112,7 @@ test("the import dialog switches to updating an existing instance through the sh
 });
 
 test("the ledger and the import dialog list the same local imports", () => {
-  const ledgerSource = read("src/components/sync/instance-ledger.tsx");
+  const ledgerSource = read("src/features/modpack-ledger/instance-ledger.tsx");
   // Both exclude installing imports: the ledger by disabling the button, the
   // dialog by the shared filter.
   assert.match(

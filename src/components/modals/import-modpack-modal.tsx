@@ -29,13 +29,16 @@ import {
   gameTypesToIcon,
   loaderTypesToIcon,
 } from "@/components/modals/create-instance-modal";
-import { OptionalFilesList } from "@/components/optional-files-list";
 import { useLauncherConfig } from "@/contexts/config";
 import { useGlobalData } from "@/contexts/global-data";
 import { useToast } from "@/contexts/toast";
 import { ModLoaderType } from "@/enums/instance";
+import { runCampusInstall } from "@/features/campus-install/campus-install";
+import { localizeCampusInstallError } from "@/features/campus-install/campus-install-task";
+import { ledgerLocalUpdatable } from "@/features/modpack-ledger/modpack-ledger";
+import { useLocalModpackUpdate } from "@/features/modpack-update/local-modpack-update";
+import { OptionalFilesList } from "@/features/modpack-update/optional-files-list";
 import { useFolderConflict } from "@/hooks/folder-conflict";
-import { useLocalModpackUpdate } from "@/hooks/local-modpack-update";
 import { ModpackMetaInfo } from "@/models/instance/misc";
 import {
   ModpackOptionalFile,
@@ -46,9 +49,6 @@ import { CampusModpackService } from "@/services/campus-modpack";
 import { InstanceService } from "@/services/instance";
 import { ModpackUpdateService } from "@/services/modpack-update";
 import { ResourceService } from "@/services/resource";
-import { runCampusInstall } from "@/utils/campus-install";
-import { localizeCampusInstallError } from "@/utils/campus-install-task";
-import { ledgerLocalUpdatable } from "@/utils/modpack-ledger";
 import { isDirNameInvalid, sanitizeFileName } from "@/utils/string";
 
 type ImportMode = "create" | "update";

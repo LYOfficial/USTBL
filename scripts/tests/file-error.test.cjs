@@ -21,8 +21,8 @@ function load(file, requireModule = () => ({})) {
 const fileError = load("src/utils/file-error.ts");
 const requireFileError = (name) =>
   name === "@/utils/file-error" ? fileError : {};
-const campus = load("src/utils/campus-install-task.ts", requireFileError);
-const update = load("src/utils/modpack-update-task.ts", (name) =>
+const campus = load("src/features/campus-install/campus-install-task.ts", requireFileError);
+const update = load("src/features/modpack-update/modpack-update-task.ts", (name) =>
   name === "@/utils/file-error"
     ? fileError
     : name.endsWith("modpack-update-choices")

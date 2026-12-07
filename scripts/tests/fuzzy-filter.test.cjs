@@ -1,12 +1,7 @@
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const test = require("node:test");
 const ts = require("typescript");
-
-function read(file) {
-  return fs.readFileSync(path.join(__dirname, "../../", file), "utf8");
-}
+const { read, locate, block } = require("./helpers/source.cjs");
 
 function load(file) {
   const module = { exports: {} };
@@ -104,33 +99,41 @@ test("auto expansion has a cap", () => {
 
 test("the publish tree, update preview and local changes all use the shared filter", () => {
   for (const file of [
-    "src/components/common/publish-file-tree.tsx",
-    "src/components/modals/update-modpack-modal.tsx",
-    "src/components/modals/modpack-local-changes-modal.tsx",
+    "src/features/modpack-publish/publish-file-tree.tsx",
+    "src/features/modpack-update/update-modpack-modal.tsx",
   ]) {
     const source = read(file);
-    assert.match(source, /@\/components\/common\/file-panel/, file);
+    assert.match(source, /@\/features\/modpack-changes\/file-panel/, file);
     assert.match(source, /<FilePanelToolbar/, file);
     assert.match(source, /@\/utils\/fuzzy-filter/, file);
   }
+  const { source: localChanges } = locate(
+    "const ModpackLocalChangesModal:",
+    "frontend"
+  );
+  assert.match(localChanges, /@\/features\/modpack-changes\/file-panel/);
+  assert.match(localChanges, /<FilePanelToolbar/);
+  assert.match(localChanges, /useChangeFilters\(detail\)/);
+  const { source: localChangeFilters } = locate(
+    "function useChangeFilters(",
+    "frontend"
+  );
+  assert.match(localChangeFilters, /@\/utils\/fuzzy-filter/);
   assert.match(
-    read("src/components/common/publish-file-tree.tsx"),
+    read("src/features/modpack-publish/publish-file-tree.tsx"),
     /filterTreeByQuery\(markedNodes, shownQuery\)/
   );
 });
 
 test("update preview filters the display, not the answers", () => {
-  const source = read("src/components/modals/update-modpack-modal.tsx");
-  const chooseAll = source.slice(
-    source.indexOf("const chooseAll"),
-    source.indexOf("// Display only")
-  );
+  const { source } = locate("const chooseAll =", "frontend");
+  const chooseAll = block(source, "const chooseAll =", "(");
   assert.match(chooseAll, /plan\.conflicts/);
   assert.doesNotMatch(chooseAll, /shownConflicts|fileQuery/);
 });
 
 test("the shared toolbar holds the filter box", () => {
-  const source = read("src/components/common/file-panel.tsx");
+  const source = read("src/features/modpack-changes/file-panel.tsx");
   assert.match(source, /@\/components\/common\/file-filter-input/);
   assert.match(source, /<FileFilterInput/);
 });

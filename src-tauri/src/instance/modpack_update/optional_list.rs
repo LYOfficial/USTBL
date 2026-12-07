@@ -5,8 +5,7 @@ use super::range_zip::{read_listing, HttpSource, RangeSource};
 use super::sources::{download_archive, plain_download};
 use crate::error::{USTBLError, USTBLResult};
 use crate::instance::helpers::modpack::misc::{
-  parse_platform_manifest, parse_platform_manifest_entry, ManifestBox, ModpackDownload,
-  PLATFORM_MANIFEST_ENTRIES,
+  parse_platform_manifest, parse_platform_manifest_entry, ManifestBox, PLATFORM_MANIFEST_ENTRIES,
 };
 use crate::instance::models::misc::InstanceError;
 use crate::tasks::download::source_urls;
@@ -18,7 +17,7 @@ const MAX_MANIFEST_BYTES: u64 = 32 * 1024 * 1024;
 
 /// Read the manifest out of an archive through byte ranges, without
 /// downloading it.
-pub async fn manifest_by_ranges(source: &dyn RangeSource) -> USTBLResult<ManifestBox> {
+async fn manifest_by_ranges(source: &dyn RangeSource) -> USTBLResult<ManifestBox> {
   let listing = read_listing(source).await?;
   for name in PLATFORM_MANIFEST_ENTRIES {
     let Some(entry) = listing.find(name) else {
@@ -32,25 +31,6 @@ pub async fn manifest_by_ranges(source: &dyn RangeSource) -> USTBLResult<Manifes
     }
   }
   Err(InstanceError::ModpackManifestParseError.into())
-}
-
-/// The downloads of a manifest that the update engine would track and the pack
-/// author marked optional, as the install dialog offers them.
-pub fn optional_of_downloads(downloads: &[ModpackDownload], root: &Path) -> Vec<OptionalFile> {
-  optional::table(downloads.iter().filter_map(|download| {
-    // A download outside the instance is not installed, so there is nothing
-    // to choose. One without a hash or size is fetched and installed.
-    let relative = download.param.dest.strip_prefix(root).ok()?;
-    download.optional.then(|| {
-      let path = crate::instance::helpers::modpack::baseline::normalize_relative_path(
-        &relative.to_string_lossy(),
-      );
-      (
-        download.select_key.clone(),
-        optional::without_disabled_suffix(path),
-      )
-    })
-  }))
 }
 
 /// List the optional files of the archive at `url`. The manifest is read by
@@ -102,7 +82,7 @@ async fn optional_of_manifest(
   }
   let root = Path::new("instance");
   let downloads = manifest.get_download_params(app, root).await?;
-  Ok(optional_of_downloads(&downloads, root))
+  Ok(optional::optional_of_downloads(&downloads, root))
 }
 
 async fn ranged_manifest(app: &AppHandle, url: &str) -> USTBLResult<ManifestBox> {
@@ -133,8 +113,6 @@ async fn downloaded_manifest(app: &AppHandle, url: &str, sha1: &str) -> USTBLRes
 mod tests {
   use super::super::range_zip::testing::{build_zip, BytesSource, TestEntry};
   use super::*;
-  use crate::tasks::download::DownloadParam;
-  use std::path::PathBuf;
 
   const MRPACK: &str = r#"{
     "formatVersion": 1, "game": "minecraft", "versionId": "1", "name": "pack",
@@ -168,32 +146,5 @@ mod tests {
   async fn an_archive_without_a_manifest_is_refused() {
     let zip = build_zip(&[TestEntry::new("readme.txt", b"x")], b"", false);
     assert!(manifest_by_ranges(&BytesSource::new(zip)).await.is_err());
-  }
-
-  #[test]
-  fn downloads_without_a_hash_or_size_are_offered_and_outside_ones_are_not() {
-    let root = Path::new("instance");
-    let make = |dest: PathBuf, sha1: Option<&str>, size: Option<u64>| ModpackDownload {
-      param: DownloadParam {
-        src: url::Url::parse("https://example.test/a.jar").unwrap(),
-        dest,
-        sha1: sha1.map(String::from),
-        filename: None,
-        custom_headers: None,
-        transfer_options: Default::default(),
-      },
-      size,
-      optional: true,
-      select_key: "curseforge:1".into(),
-    };
-    let inside = || root.join("mods/a.jar");
-    for (sha1, size) in [(Some("a"), Some(1)), (None, Some(1)), (Some("a"), None)] {
-      assert_eq!(
-        optional_of_downloads(&[make(inside(), sha1, size)], root).len(),
-        1
-      );
-    }
-    let outside = make(PathBuf::from("elsewhere/a.jar"), Some("a"), Some(1));
-    assert!(optional_of_downloads(&[outside], root).is_empty());
   }
 }

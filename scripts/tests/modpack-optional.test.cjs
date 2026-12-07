@@ -26,7 +26,7 @@ const {
   selectAllOptional,
   selectNoneOptional,
   toggleOptional,
-} = load("src/utils/modpack-optional.ts");
+} = load("src/features/modpack-update/modpack-optional.ts");
 
 const file = (key) => ({ key, path: `mods/${key}.jar`, name: `${key}.jar` });
 const files = [file("a"), file("b"), file("c")];

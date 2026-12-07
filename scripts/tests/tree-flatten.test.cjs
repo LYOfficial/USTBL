@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const ts = require("typescript");
+const { locate } = require("./helpers/source.cjs");
 
 const root = path.join(__dirname, "../../");
 
@@ -24,7 +25,9 @@ function load(file) {
   return module.exports;
 }
 
-const { flattenTree, indentRem } = load("src/utils/tree-flatten.ts");
+const { flattenTree, indentRem } = load(
+  "src/components/common/tree/tree-flatten.ts"
+);
 
 const node = (id, children) => ({ id, data: null, children });
 
@@ -84,9 +87,12 @@ test("indent grows by one fixed step per level at every depth", () => {
 });
 
 test("the tree indents by a computed rem and draws only the rows in view", () => {
-  const source = read("src/components/common/tree-view.tsx");
+  const source = read("src/components/common/tree/tree-view.tsx");
   assert.doesNotMatch(source, /pl=\{depth/);
-  assert.match(source, /paddingLeft: `\$\{indentRem\(depth, indentSize\)\}rem`/);
+  assert.match(
+    source,
+    /paddingLeft: `\$\{indentRem\(depth, indentSize\)\}rem`/
+  );
   assert.match(source, /flattenTree\(nodes, isOpen\)/);
   assert.match(source, /<VirtualRows/);
   const rows = read("src/components/common/virtual-rows.tsx");
@@ -96,28 +102,33 @@ test("the tree indents by a computed rem and draws only the rows in view", () =>
 
 test("no caller wraps the tree in a scroll box of its own", () => {
   for (const file of [
-    "src/components/common/publish-file-tree.tsx",
-    "src/components/common/modpack-file-tree.tsx",
+    "src/features/modpack-publish/publish-file-tree.tsx",
+    "src/features/modpack-export/modpack-file-tree.tsx",
   ]) {
     assert.doesNotMatch(read(file), /overflowY="auto"/, file);
   }
 });
 
 test("the publish tree and the local changes dialog drive the tree's expand and collapse", () => {
-  const tree = read("src/components/common/tree-view.tsx");
+  const tree = read("src/components/common/tree/tree-view.tsx");
   assert.match(tree, /branchIds\(nodes\)/);
   assert.match(tree, /applyBulkExpansion/);
-  for (const file of [
-    "src/components/common/publish-file-tree.tsx",
-    "src/components/modals/modpack-local-changes-modal.tsx",
+  const dialog = locate("const ModpackLocalChangesModal:", "frontend");
+  const publishFile = "src/features/modpack-publish/publish-file-tree.tsx";
+  for (const { file, source } of [
+    { file: publishFile, source: read(publishFile) },
+    dialog,
   ]) {
-    const source = read(file);
     assert.match(source, /onExpandAll=/, file);
     assert.match(source, /onCollapseAll=/, file);
     assert.match(source, /command=\{command\}/, file);
   }
   // The dialog also opens or closes every diff card.
-  const dialog = read("src/components/modals/modpack-local-changes-modal.tsx");
-  assert.match(dialog, /setAllCardsOpen\(open\)/);
-  assert.match(dialog, /open=\{cardOpen\(entry\.path\)\}/);
+  assert.match(dialog.source, /setAllCardsOpen\(open\)/);
+  assert.match(
+    dialog.source,
+    /<LocalChangeEntry\b[^>]*open=\{cardOpen\(entry\.path\)\}/
+  );
+  const { source: entry } = locate("function LocalChangeEntry(", "frontend");
+  assert.match(entry, /<DiffFile\b[^>]*open=\{open\}/);
 });

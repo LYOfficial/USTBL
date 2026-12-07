@@ -23,7 +23,7 @@ function load(file) {
   return module.exports;
 }
 
-const change = load("src/components/modpack-version-change.tsx");
+const change = load("src/features/modpack-update/modpack-version-change.tsx");
 
 test("a version change is added, removed or changed by which side is missing", () => {
   assert.equal(change.versionChangeKind(null, "1.0"), "added");
@@ -45,7 +45,7 @@ test("the update dialog draws component and loader changes as rows", () => {
   const modal = fs.readFileSync(
     path.join(
       __dirname,
-      "../../src/components/modals/update-modpack-modal.tsx"
+      "../../src/features/modpack-update/update-modpack-modal.tsx"
     ),
     "utf8"
   );

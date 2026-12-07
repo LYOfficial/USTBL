@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const ts = require("typescript");
+const { locate } = require("./helpers/source.cjs");
 
 function read(file) {
   return fs.readFileSync(path.join(__dirname, "../../", file), "utf8");
@@ -79,14 +80,17 @@ test("changing a game directory name no longer rewrites instance detail routes",
   assert.doesNotMatch(modal, /instances\/details\/\$\{currentName\}:/);
   assert.doesNotMatch(modal, /replaceHistory\(\s*`\/instances\/details/);
   // moving the directory drops the history of the instances it held
-  assert.match(modal, /removeHistory\(`\/instances\/details\/\$\{instance\.id\}`\)/);
+  assert.match(
+    modal,
+    /removeHistory\(`\/instances\/details\/\$\{instance\.id\}`\)/
+  );
   assert.match(modal, /\/instances\/list\/\$\{currentName\}/);
 });
 
 test("modals take the new instance id from createInstance", () => {
   for (const file of [
     "src/components/modals/import-modpack-modal.tsx",
-    "src/components/modals/install-campus-modpack-modal.tsx",
+    "src/features/campus-install/install-campus-modpack-modal.tsx",
     "src/components/modals/install-platform-modpack-modal.tsx",
   ]) {
     const source = read(file);
@@ -99,7 +103,7 @@ test("every instance creation entry checks the folder first", () => {
   for (const file of [
     "src/components/modals/create-instance-modal.tsx",
     "src/components/modals/import-modpack-modal.tsx",
-    "src/components/modals/install-campus-modpack-modal.tsx",
+    "src/features/campus-install/install-campus-modpack-modal.tsx",
     "src/components/modals/install-platform-modpack-modal.tsx",
   ]) {
     const source = read(file);
@@ -107,19 +111,21 @@ test("every instance creation entry checks the folder first", () => {
     const create = source.indexOf("InstanceService.createInstance(");
     assert.ok(check !== -1 && check < create, file);
     assert.match(source, /\{folderConflictDialog\}/, file);
-    assert.doesNotMatch(
-      source.slice(create, create + 80),
-      /\bname,/,
+    assert.match(
+      source,
+      /InstanceService\.createInstance\(\s*[\w.]+,\s*folder,/,
       `${file} must create with the resolved folder`
     );
   }
 });
 
 test("a renamed-version suggestion swaps only the old label", () => {
-  const { suggestRenamedName, takeRenameSuggestion, pendingUpdateLabels } = load(
-    "src/utils/rename-suggestion.ts"
+  const { suggestRenamedName, takeRenameSuggestion, pendingUpdateLabels } =
+    load("src/utils/rename-suggestion.ts");
+  assert.equal(
+    suggestRenamedName("GTNH 2.8.3", "2.8.3", "2.8.4"),
+    "GTNH 2.8.4"
   );
-  assert.equal(suggestRenamedName("GTNH 2.8.3", "2.8.3", "2.8.4"), "GTNH 2.8.4");
   assert.equal(suggestRenamedName("GTNH", "2.8.3", "2.8.4"), null);
   assert.equal(suggestRenamedName("GTNH 2.8.3", "", "2.8.4"), null);
   assert.equal(suggestRenamedName("GTNH 2.8.3", undefined, "2.8.4"), null);
@@ -152,8 +158,16 @@ test("suggestion dialogs take turns", () => {
 });
 
 test("the update flow notes labels, suggests after success and queues behind the memory prompt", () => {
-  assert.match(read("src/components/modals/update-modpack-modal.tsx"), /pendingUpdateLabels\.set/);
-  assert.match(read("src/utils/modpack-update-task.ts"), /suggestRename\?\.\(/);
-  assert.match(read("src/contexts/task.tsx"), /enqueueSuggestionModal/);
-  assert.match(read("src/hooks/memory-suggestion.ts"), /enqueueSuggestionModal/);
+  const flow = locate("function useModpackUpdateFlow(", "frontend").source;
+  assert.match(flow, /pendingUpdateLabels\.set/);
+  assert.match(
+    read("src/features/modpack-update/modpack-update-task.ts"),
+    /suggestRename\?\.\(/
+  );
+  const { source } = locate("export function useUpdateResults", "frontend");
+  assert.match(source, /enqueueSuggestionModal\(/);
+  assert.match(
+    read("src/hooks/memory-suggestion.ts"),
+    /enqueueSuggestionModal/
+  );
 });

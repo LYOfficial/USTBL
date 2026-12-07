@@ -27,7 +27,7 @@ const {
   sortPathTree,
   toTreeNodes,
 } = load("src/utils/path-tree.ts");
-const style = load("src/utils/modpack-change-style.ts");
+const style = load("src/features/modpack-changes/modpack-change-style.ts");
 
 const hooks = {
   makeDir: (p, name) => ({ path: p, name, kind: "dir", children: [] }),

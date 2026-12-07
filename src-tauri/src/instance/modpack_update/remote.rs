@@ -19,26 +19,15 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
-pub fn safe_relative_path(path: &str) -> USTBLResult<PathBuf> {
-  let path = PathBuf::from(path);
-  if path.is_absolute()
-    || path.components().any(|component| {
-      matches!(
-        component,
-        std::path::Component::ParentDir
-          | std::path::Component::RootDir
-          | std::path::Component::Prefix(_)
-      )
-    })
-  {
-    return Err(InstanceError::ModpackUpdateRemoteInvalid.into());
-  }
-  Ok(path)
+/// The shape check shared by manifest files and rules (`safe_relative`),
+/// reported as an invalid remote.
+pub(super) fn safe_relative_path(path: &str) -> USTBLResult<PathBuf> {
+  safe_relative(path)
+    .map(PathBuf::from)
+    .map_err(|_| InstanceError::ModpackUpdateRemoteInvalid.into())
 }
 
-/// Directory inside an instance that holds the staging area and the journal of
-/// an update in progress. Nothing in it is ever managed by a modpack.
-pub const UPDATE_DIR: &str = ".ustbl-update";
+pub use crate::instance::modpack_core::layout::UPDATE_DIR;
 
 #[derive(Debug, Clone)]
 pub enum FileSource {
@@ -104,52 +93,10 @@ pub struct RemoteFile {
   pub once: bool,
 }
 
-/// Whether a publish rule covers one file or a whole directory.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum RuleKind {
-  Dir,
-  File,
-}
-
-impl RuleKind {
-  pub fn as_str(&self) -> &'static str {
-    match self {
-      RuleKind::Dir => "dir",
-      RuleKind::File => "file",
-    }
-  }
-}
-
-/// What a publish rule asks the instances to do with the covered files.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum RuleState {
-  Ignore,
-  Delete,
-}
-
-impl RuleState {
-  pub fn as_str(&self) -> &'static str {
-    match self {
-      RuleState::Ignore => "ignore",
-      RuleState::Delete => "delete",
-    }
-  }
-}
-
-/// One ignore/delete rule of a `ustbl.modpack/3` manifest. `path` is relative
-/// to the instance directory, always with `/`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RemoteRule {
-  pub path: String,
-  pub kind: RuleKind,
-  pub state: RuleState,
-}
+pub use crate::instance::modpack_core::rules::{RemoteRule, RuleKind, RuleState};
 
 /// The most rules one manifest may carry.
-pub const MAX_MANIFEST_RULES: usize = 2000;
+const MAX_MANIFEST_RULES: usize = 2000;
 
 /// What it takes to rebuild a component profile on an instance that has none:
 /// the declared chain and the files the pack ships itself.
@@ -531,28 +478,14 @@ impl RemoteModpack {
     let files: BTreeSet<&str> = self.files.iter().map(|file| file.path.as_str()).collect();
     let mut rules_seen = BTreeSet::new();
     for rule in &self.rules {
-      // Same path-shape checks as the shipped files, before any rule's own:
+      // Same path-shape check as the shipped files, before any rule's own:
       // no separators beyond `/`, no empty segments, nothing absolute or
-      // escaping. The trailing-slash case below doubles as the "whole
-      // instance" refusal: an empty path never survives this.
-      let path = safe_relative_path(&rule.path)?;
-      if path
-        .components()
-        .any(|component| !matches!(component, std::path::Component::Normal(_)))
-        || rule.path.split('/').any(|segment| segment.is_empty())
-      {
-        return Err(InstanceError::ModpackUpdateRemoteInvalid.into());
-      }
+      // escaping, no reserved names or trailing dots and spaces. An empty
+      // path (the whole instance) never survives it.
+      safe_relative_path(&rule.path)?;
       let lowered = rule.path.to_lowercase();
-      let first_trimmed = lowered
-        .split('/')
-        .next()
-        .unwrap_or_default()
-        .trim_end_matches(['.', ' ']);
-      if rule.path.ends_with('/')
-        || lowered == UPDATE_DIR
+      if lowered == UPDATE_DIR
         || lowered.starts_with(&format!("{UPDATE_DIR}/"))
-        || first_trimmed == UPDATE_DIR
         || lowered.ends_with(super::diff::DISABLED_SUFFIX)
         || lowered == "patches"
         || lowered.starts_with("patches/")
@@ -768,6 +701,13 @@ mod tests {
       rule("config/cache.DISABLED", RuleKind::Dir, RuleState::Ignore),
       // A file rule may not cover a shipped file.
       rule("mods/A.jar", RuleKind::File, RuleState::Delete),
+      // The same Windows-shape refusals as a shipped file's path.
+      rule("config\\cache", RuleKind::Dir, RuleState::Ignore),
+      rule("config/a:b", RuleKind::File, RuleState::Delete),
+      rule("config/NUL.txt", RuleKind::File, RuleState::Delete),
+      rule("config/cache.", RuleKind::Dir, RuleState::Ignore),
+      rule("config/cache /x", RuleKind::File, RuleState::Ignore),
+      rule("./config", RuleKind::Dir, RuleState::Ignore),
     ] {
       let mut candidate = pack.clone();
       candidate.rules = vec![bad.clone()];

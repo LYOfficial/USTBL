@@ -1,4 +1,9 @@
 import {
+  compareCampusInstallStages,
+  isCampusInstallGroup,
+} from "@/features/campus-install/campus-install-task";
+import { isModpackUpdateGroup } from "@/features/modpack-update/modpack-update-task";
+import {
   GTaskEventPayload,
   GTaskEventStatusEnums,
   PTaskEventPayload,
@@ -8,11 +13,6 @@ import {
   TaskGroupDesc,
   TaskTypeEnums,
 } from "@/models/task";
-import {
-  compareCampusInstallStages,
-  isCampusInstallGroup,
-} from "@/utils/campus-install-task";
-import { isModpackUpdateGroup } from "@/utils/modpack-update-task";
 
 const statusLevel = (desc: TaskDesc) => {
   switch (desc.status) {

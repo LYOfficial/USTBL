@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const ts = require("typescript");
+const { locate } = require("./helpers/source.cjs");
 
 const root = path.join(__dirname, "../../");
 
@@ -18,8 +19,8 @@ function load(file) {
       compilerOptions: { module: ts.ModuleKind.CommonJS },
     }).outputText
   )(exports, module, (name) =>
-    name === "@/utils/diff-rank"
-      ? load("src/utils/diff-rank.ts")
+    name === "@/features/modpack-changes/diff-rank"
+      ? load("src/features/modpack-changes/diff-rank.ts")
       : name === "@/utils/path-tree"
         ? load("src/utils/path-tree.ts")
         : {}
@@ -27,7 +28,7 @@ function load(file) {
   return module.exports;
 }
 
-const order = load("src/utils/modpack-update-order.ts");
+const order = load("src/features/modpack-update/modpack-update-order.ts");
 
 const conflict = (p, kind, hunks = 0) => ({
   path: p,
@@ -43,10 +44,7 @@ const change = (p, extra = {}) => ({
 });
 
 test("the text extensions match the backend's list", () => {
-  const source = fs.readFileSync(
-    path.join(root, "src-tauri/src/instance/helpers/modpack/text.rs"),
-    "utf8"
-  );
+  const { source } = locate("TEXT_EXTENSIONS: &[&str]");
   const body = /TEXT_EXTENSIONS: &\[&str\] = &\[([^\]]*)\]/.exec(source)[1];
   const backend = [...body.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual([...order.TEXT_EXTENSIONS].sort(), backend.sort());

@@ -9,10 +9,11 @@
 
 use crate::error::{USTBLError, USTBLResult};
 use crate::file_error::AtPath;
-use crate::instance::helpers::modpack::baseline::hash_file;
 use crate::instance::helpers::modpack::multimc::profile::safe_relative;
 use crate::instance::helpers::modpack::multimc::snapshot::ComponentSnapshot;
-use crate::instance::modpack_update::diff::FileKey;
+use crate::instance::modpack_core::baseline::hash_file;
+use crate::instance::modpack_core::keys::FileKey;
+use crate::utils::fs::is_plain_name;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs;
@@ -21,7 +22,7 @@ use std::path::{Path, PathBuf};
 /// `instance.cfg` keys that shape how the profile launches. Everything else
 /// (java location, play time, commands to run around the game) is machine or
 /// player state and is never published.
-pub const PUBLISHED_CFG_KEYS: [&str; 10] = [
+const PUBLISHED_CFG_KEYS: [&str; 10] = [
   "InstanceType",
   "name",
   "notes",
@@ -38,13 +39,13 @@ const MAX_CFG_VALUE: usize = 4096;
 
 /// A blob of the profile and where its bytes are on this machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ComponentBlob {
+pub(super) struct ComponentBlob {
   pub key: FileKey,
   pub source: PathBuf,
 }
 
 #[derive(Debug, Clone)]
-pub struct ComponentPlan {
+pub(super) struct ComponentPlan {
   pub mmc_pack: Value,
   pub instance_cfg: BTreeMap<String, String>,
   /// By component uid.
@@ -53,14 +54,10 @@ pub struct ComponentPlan {
   pub libraries: BTreeMap<String, ComponentBlob>,
 }
 
-fn is_plain_name(name: &str) -> bool {
-  !name.is_empty()
-    && name != "."
-    && name != ".."
-    && name.len() <= 200
-    && name
-      .chars()
-      .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+'))
+/// A component id or library name publishing accepts: a plain name of at
+/// most 200 bytes.
+fn is_publishable_name(name: &str) -> bool {
+  is_plain_name(name) && name.len() <= 200
 }
 
 fn blob_of(path: PathBuf) -> USTBLResult<ComponentBlob> {
@@ -74,7 +71,7 @@ fn blob_of(path: PathBuf) -> USTBLResult<ComponentBlob> {
 /// Collect the profile's blobs. Patches are written under `work_dir` because
 /// the snapshot keeps them parsed; the libraries are read where the importer
 /// stored them.
-pub fn plan_components(
+pub(super) fn plan_components(
   snapshot: &ComponentSnapshot,
   libraries_dir: &Path,
   work_dir: &Path,
@@ -82,7 +79,7 @@ pub fn plan_components(
   fs::create_dir_all(work_dir).at(work_dir)?;
   let mut patches = BTreeMap::new();
   for (uid, patch) in &snapshot.local_patches {
-    if !is_plain_name(uid) {
+    if !is_publishable_name(uid) {
       return Err(USTBLError(format!("Unsupported component id: {uid}")));
     }
     let path = work_dir.join(format!("{uid}.json"));
@@ -97,7 +94,7 @@ pub fn plan_components(
   let mut libraries = BTreeMap::new();
   for library in &snapshot.local_libraries {
     let relative = safe_relative(&library.path)?;
-    if !is_plain_name(&library.filename) {
+    if !is_publishable_name(&library.filename) {
       return Err(USTBLError(format!(
         "Unsupported library name: {}",
         library.filename

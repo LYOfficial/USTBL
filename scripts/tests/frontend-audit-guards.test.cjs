@@ -1,16 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-
-const root = path.resolve(__dirname, "..", "..");
-
-function readSource(relativePath) {
-  return fs.readFileSync(path.join(root, relativePath), "utf8");
-}
+const { read, locate, block, enclosingCall } = require("./helpers/source.cjs");
 
 test("local modpack update fails closed when unofficial downloads check fails", () => {
-  const source = readSource("src/hooks/local-modpack-update.tsx");
+  const source = read("src/features/modpack-update/local-modpack-update.tsx");
   assert.match(
     source,
     /if\s*\(\s*unofficial\.status\s*!==\s*"success"\s*\)\s*\{[\s\S]*?return false;/
@@ -19,36 +12,46 @@ test("local modpack update fails closed when unofficial downloads check fails", 
 });
 
 test("startup corrupt and write-protected warnings are fetched once without toast dependency", () => {
-  const source = readSource(
-    "src/components/special/global-event-handler.tsx"
-  );
-  const start = source.indexOf("const startupWarningsFetchedRef");
-  assert.notEqual(start, -1);
-  const block = source.slice(start, start + 1400);
-  assert.match(block, /startupWarningsFetchedRef/);
-  assert.match(block, /toastRef\.current/);
-  assert.match(block, /take_startup_corrupt_files/);
-  assert.match(block, /take_startup_write_protected_files/);
-  assert.match(block, /\},\s*\[isStandAlone\]\);/);
+  const marker = '"take_startup_corrupt_files"';
+  const { source } = locate(marker, "frontend");
+  const effect = enclosingCall(source, marker, "useEffect(");
+  assert.match(effect, /startupWarningsFetchedRef\.current/);
+  assert.match(effect, /toastRef\.current/);
+  assert.match(effect, /take_startup_write_protected_files/);
+  assert.match(effect, /\},\s*\[isStandAlone\]\)$/);
 });
 
 test("replanForPicks ignores stale responses when roundRef advances", () => {
-  const source = readSource(
-    "src/components/modals/update-modpack-modal.tsx"
+  const { source } = locate("const replanForPicks =", "frontend");
+  const replan = block(source, "const replanForPicks =", "(");
+  assert.match(replan, /const round = roundRef\.current;/);
+  assert.match(
+    replan,
+    /if\s*\(\s*roundRef\.current\s*!==\s*round\s*\)\s*return;/
   );
-  const start = source.indexOf("const replanForPicks =");
-  assert.notEqual(start, -1);
-  const block = source.slice(start, start + 1200);
-  assert.match(block, /const round = roundRef\.current;/);
-  assert.match(block, /if\s*\(\s*roundRef\.current\s*!==\s*round\s*\)\s*return;/);
 });
 
 test("publish modal guards double submit synchronously and resets fields on reopen", () => {
-  const source = readSource(
-    "src/components/modals/publish-modpack-modal.tsx"
+  const { source: publishSource } = locate(
+    "export function useCampusPublish",
+    "frontend"
   );
-  assert.match(source, /const publishingRef = useRef\(false\);/);
-  assert.match(source, /if\s*\(\s*publishingRef\.current\s*\)\s*return;/);
-  assert.match(source, /setProjectName\(instanceName\);/);
-  assert.match(source, /setVersionNumber\(""\);/);
+  const handlePublish = block(publishSource, "const handlePublish =", "(");
+  assert.match(publishSource, /const publishingRef = useRef\(false\);/);
+  assert.match(
+    handlePublish,
+    /if\s*\(\s*publishingRef\.current\s*\)\s*return;/
+  );
+
+  const { source: targetSource } = locate(
+    "export function usePublishTarget",
+    "frontend"
+  );
+  const effect = enclosingCall(
+    targetSource,
+    "setProjectName(instanceName);",
+    "useEffect("
+  );
+  assert.match(effect, /setProjectName\(instanceName\);/);
+  assert.match(effect, /setVersionNumber\(""\);/);
 });

@@ -183,7 +183,7 @@ impl ModpackManifest for ModrinthManifest {
         "neoforge" => ModLoaderType::NeoForge,
         _ => return Err(InstanceError::UnsupportedModLoader.into()),
       };
-      if !is_safe_loader_version(val) {
+      if !crate::utils::fs::is_safe_path_token(val) {
         return Err(InstanceError::ModpackManifestParseError.into());
       }
       return Ok((loader, val.to_string()));
@@ -213,14 +213,6 @@ impl ModpackManifest for ModrinthManifest {
     // top of it. `server-overrides/` never applies to a client.
     vec!["overrides".to_string(), "client-overrides".to_string()]
   }
-}
-
-fn is_safe_loader_version(version: &str) -> bool {
-  !version.is_empty()
-    && version != "."
-    && version != ".."
-    && !version.contains("..")
-    && !version.contains(['/', '\\', ':', '\0'])
 }
 
 #[cfg(test)]

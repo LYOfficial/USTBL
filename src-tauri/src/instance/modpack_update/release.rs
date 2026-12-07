@@ -1,15 +1,16 @@
 use super::remote::{RemoteModpack, RemoteRule, UPDATE_DIR};
 use crate::file_error::{tag, AtPath};
 use crate::instance::helpers::modpack::baseline::ModpackBaseline;
-use crate::instance::modpack_publish::commands::{PreviousFile, PreviousRelease};
+use crate::instance::modpack_core::published::{PreviousFile, PreviousRelease};
 use crate::storage::save_json_async;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
-pub const RELEASE_FILE_NAME: &str = "release.json";
-pub const RELEASE_SCHEMA: u32 = 1;
+const RELEASE_FILE_NAME: &str = "release.json";
+pub(super) const RELEASE_SCHEMA: u32 = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -156,12 +157,39 @@ pub fn remove(root: &Path) -> io::Result<()> {
 /// The flag is set when the saved record is missing or belongs to another
 /// version, so the list is rebuilt from the baseline (managed entries only, no
 /// rules and no first-install flags).
-pub fn release_for(root: &Path, baseline: &ModpackBaseline) -> (Release, bool) {
+pub(super) fn release_for(root: &Path, baseline: &ModpackBaseline) -> (Release, bool) {
   let version_id = &baseline.origin.version_id;
   match read(root).filter(|release| release.version_id == *version_id) {
     Some(release) => (release, false),
     None => (Release::from_baseline(baseline, version_id.clone()), true),
   }
+}
+
+/// A missing release record is repaired at most twice per process for one
+/// instance/version: the initial lookup and one retry. This keeps an offline
+/// instance usable without retrying a failed request on every render.
+static RELEASE_FETCH_ATTEMPTS: std::sync::LazyLock<Mutex<HashMap<String, u8>>> =
+  std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+
+pub(super) fn release_fetch_allowed(root: &Path, version_id: &str) -> bool {
+  let key = format!("{}\0{version_id}", root.to_string_lossy());
+  let mut attempts = RELEASE_FETCH_ATTEMPTS
+    .lock()
+    .unwrap_or_else(|poisoned| poisoned.into_inner());
+  let attempt = attempts.entry(key).or_default();
+  if *attempt >= 2 {
+    return false;
+  }
+  *attempt += 1;
+  true
+}
+
+pub(super) fn release_fetch_succeeded(root: &Path, version_id: &str) {
+  let key = format!("{}\0{version_id}", root.to_string_lossy());
+  RELEASE_FETCH_ATTEMPTS
+    .lock()
+    .unwrap_or_else(|poisoned| poisoned.into_inner())
+    .remove(&key);
 }
 
 #[cfg(test)]
@@ -336,5 +364,16 @@ mod tests {
     assert!(!flag);
     assert!(used.files.is_empty());
     let _ = std::fs::remove_dir_all(root);
+  }
+
+  #[test]
+  fn a_missing_release_record_is_fetched_at_most_twice_until_one_succeeds() {
+    let root = std::env::temp_dir().join(format!("ustbl-release-fetch-{}", uuid::Uuid::new_v4()));
+    assert!(release_fetch_allowed(&root, "v1"));
+    assert!(release_fetch_allowed(&root, "v1"));
+    assert!(!release_fetch_allowed(&root, "v1"));
+    assert!(release_fetch_allowed(&root, "v2"));
+    release_fetch_succeeded(&root, "v1");
+    assert!(release_fetch_allowed(&root, "v1"));
   }
 }

@@ -15,7 +15,7 @@
 //! have kept writing it (a generation restart, the phase flip to
 //! `Processing`, a fresh error) while the answer was on the wire.
 
-use super::commands::{authed_json, failure};
+use super::api::{authed_json, failure};
 use super::record::{JobRecord, Phase};
 use crate::error::USTBLError;
 use serde_json::Value;

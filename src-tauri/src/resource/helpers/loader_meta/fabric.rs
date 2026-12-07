@@ -1,5 +1,5 @@
 use crate::error::{USTBLError, USTBLResult};
-use crate::instance::models::misc::ModLoaderType;
+use crate::mod_loader::ModLoaderType;
 use crate::resource::helpers::misc::get_download_api;
 use crate::resource::models::{ModLoaderResourceInfo, ResourceError, ResourceType, SourceType};
 use serde::{Deserialize, Serialize};

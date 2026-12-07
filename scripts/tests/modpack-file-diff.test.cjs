@@ -3,9 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const ts = require("typescript");
-
-const read = (file) =>
-  fs.readFileSync(path.join(__dirname, "../../", file), "utf8");
+const { read, registeredCommands } = require("./helpers/source.cjs");
 
 function load(file) {
   const module = { exports: {} };
@@ -23,8 +21,8 @@ function load(file) {
   return module.exports;
 }
 
-const { fileDiffNotice } = load("src/components/modpack-file-diff.tsx");
-const { diffReasonKey } = load("src/utils/diff-reason.ts");
+const { fileDiffNotice } = load("src/features/modpack-update/modpack-file-diff.tsx");
+const { diffReasonKey } = load("src/features/modpack-changes/diff-reason.ts");
 const diffReasons = ["notTextType", "tooLarge", "binary", "notUtf8"];
 
 test("a diff result is drawn, or replaced by the note that says why not", () => {
@@ -80,13 +78,13 @@ test("each unavailable text reason has a shared message in all five locales", ()
 });
 
 test("only the update and auto-merged groups open diffs, for the shown plan", () => {
-  const lists = read("src/components/modpack-update-lists.tsx");
+  const lists = read("src/features/modpack-update/modpack-update-lists.tsx");
   assert.equal(lists.match(/diff=\{diff\}/g).length, 2);
   assert.match(lists, /changes=\{groups\.update\}[^>]*?diff=\{diff\}/s);
   assert.match(lists, /changes=\{groups\.autoMerged\}[^>]*?diff=\{diff\}/s);
   assert.match(lists, /diff && canShowChangeDiff\(change\)/);
   assert.match(lists, /planHash: plan\.planHash/);
-  const modal = read("src/components/modals/update-modpack-modal.tsx");
+  const modal = read("src/features/modpack-update/update-modpack-modal.tsx");
   assert.match(modal, /<PlanChangeGroups\s+instanceId=\{instanceId\}/);
 });
 
@@ -96,8 +94,9 @@ test("the service calls the registered command with the plan hash", () => {
     service,
     /invoke\("modpack_update_file_diff", \{\s*instanceId,\s*planHash,\s*path,?\s*\}\)/
   );
-  assert.match(
-    read("src-tauri/src/lib.rs"),
-    /modpack_update::commands::modpack_update_file_diff/
+  assert.ok(
+    registeredCommands().some((command) =>
+      command.endsWith("::modpack_update_file_diff")
+    )
   );
 });
