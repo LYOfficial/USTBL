@@ -18,6 +18,7 @@ pub mod plan;
 mod plan_cache;
 mod preview;
 mod preview_fetch;
+mod range_manifest;
 mod range_zip;
 pub mod release;
 pub mod remote;

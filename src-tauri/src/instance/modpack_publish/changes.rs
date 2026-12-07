@@ -14,7 +14,7 @@ use crate::instance::modpack_core::keys::{
 };
 use crate::instance::modpack_core::local_scan::LocalScanCache;
 use crate::instance::modpack_core::published::PreviousRelease;
-use crate::instance::modpack_core::text::{self, NotTextReason, MAX_TEXT_SIZE};
+use crate::instance::modpack_core::text::{self, NotTextReason};
 use crate::instance::modpack_core::text_diff::{diff_text_bytes, DiffHunk};
 use crate::instance::modpack_update::ignores;
 use serde::Serialize;
@@ -41,35 +41,6 @@ pub struct PublishChange {
   /// The verified platform version used to recover a missing base copy.
   pub previous_version_id: Option<String>,
   pub previous_project_id: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PublishBaseCandidate {
-  pub path: String,
-  pub sha1: String,
-  pub size: u64,
-}
-
-/// Select the one remote object eligible for recovering a missing publish base.
-/// The caller performs the network operation only when this returns an index.
-pub fn select_publish_base(
-  has_base: bool,
-  path: &str,
-  sha1: &str,
-  local_size: Option<u64>,
-  remote: &[PublishBaseCandidate],
-) -> Option<usize> {
-  if has_base
-    || !text::is_text_path(path, &[])
-    || local_size.is_none_or(|size| size > MAX_TEXT_SIZE as u64)
-  {
-    return None;
-  }
-  remote.iter().position(|file| {
-    file.path.eq_ignore_ascii_case(path)
-      && file.sha1.eq_ignore_ascii_case(sha1)
-      && file.size <= MAX_TEXT_SIZE as u64
-  })
 }
 
 /// One entry per changed file. A file whose size differs from the previous
