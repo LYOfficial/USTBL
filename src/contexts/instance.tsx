@@ -21,6 +21,7 @@ import {
   ShaderPackInfo,
 } from "@/models/instance/misc";
 import { WorldInfo } from "@/models/instance/world";
+import { InvokeResponse } from "@/models/response";
 import { InstanceService } from "@/services/instance";
 import { UtilsService } from "@/services/utils";
 import { isInstallingInstance } from "@/utils/installing-instance";
@@ -79,6 +80,53 @@ export const InstanceContext = createContext<InstanceContextType | undefined>(
   undefined
 );
 
+function useInstanceResourceList<T>(
+  instanceIdRef: React.MutableRefObject<string | undefined>,
+  retrieve: (id: string) => Promise<InvokeResponse<T[]>>,
+  transform?: (items: T[]) => T[]
+) {
+  const toast = useToast();
+  const [items, setItems] = useState<T[]>();
+  const requestGeneration = React.useRef(0);
+  const fetchList = useCallback(async () => {
+    const id = instanceIdRef.current;
+    if (id === undefined) return;
+    const generation = ++requestGeneration.current;
+    const response = await retrieve(id);
+    if (
+      id !== instanceIdRef.current ||
+      generation !== requestGeneration.current
+    ) {
+      return GetStateFlag.Cancelled;
+    }
+    if (response.status === "success") {
+      const data = transform ? transform(response.data) : response.data;
+      setItems(data);
+      return data;
+    }
+    toast({
+      title: response.message,
+      description: response.details,
+      status: "error",
+    });
+    setItems([]);
+    return [];
+  }, [instanceIdRef, retrieve, toast, transform]);
+
+  const [getList, isLoading] = usePromisedGetState(
+    items,
+    instanceIdRef,
+    fetchList
+  );
+  return [getList, isLoading, setItems] as const;
+}
+
+const sortWorlds = (worlds: WorldInfo[]) =>
+  [...worlds].sort((a, b) => b.lastPlayedAt - a.lastPlayedAt);
+
+const sortScreenshots = (screenshots: ScreenshotInfo[]) =>
+  [...screenshots].sort((a, b) => b.time - a.time);
+
 export const InstanceContextProvider: React.FC<{
   children: React.ReactNode;
 }> = ({ children }) => {
@@ -94,15 +142,6 @@ export const InstanceContextProvider: React.FC<{
     GameConfig | undefined
   >(undefined);
 
-  const [worlds, setWorlds] = useState<WorldInfo[]>();
-  const [localMods, setLocalMods] = useState<LocalModInfo[]>();
-  const [resourcePacks, setResourcePacks] = useState<ResourcePackInfo[]>();
-  const [serverResourcePacks, setServerResourcePacks] =
-    useState<ResourcePackInfo[]>();
-  const [schematics, setSchematics] = useState<SchematicInfo[]>();
-  const [shaderPacks, setShaderPacks] = useState<ShaderPackInfo[]>();
-  const [screenshots, setScreenshots] = useState<ScreenshotInfo[]>();
-
   const instanceIdRaw = router.query.id;
   const instanceId = Array.isArray(instanceIdRaw)
     ? instanceIdRaw[0]
@@ -117,19 +156,59 @@ export const InstanceContextProvider: React.FC<{
     summaryIdRef.current = undefined;
   }
 
-  const resourceRequests = React.useRef<Record<string, number>>({});
   const configRequest = React.useRef(0);
-  const beginResourceRequest = useCallback((kind: string, id: string) => {
-    const generation = (resourceRequests.current[kind] || 0) + 1;
-    resourceRequests.current[kind] = generation;
-    return generation;
+  const retrieveLocalMods = useCallback((id: string) => {
+    // Names found in the background may be announced before this response is
+    // handled, so collect them from now on.
+    localModUpdateBuffer.current.reset(id);
+    return InstanceService.retrieveLocalModList(id);
   }, []);
-  const isCurrentResourceRequest = useCallback(
-    (kind: string, id: string, generation: number) =>
-      summaryIdRef.current === id &&
-      resourceRequests.current[kind] === generation,
+  const mergeBufferedLocalModUpdates = useCallback(
+    (mods: LocalModInfo[]) =>
+      mergeLocalModUpdates(mods, localModUpdateBuffer.current.updates()),
     []
   );
+
+  const [getWorldList, isWorldListLoading, setWorlds] = useInstanceResourceList(
+    summaryIdRef,
+    InstanceService.retrieveWorldList,
+    sortWorlds
+  );
+  const [getLocalModList, isLocalModListLoading, setLocalMods] =
+    useInstanceResourceList(
+      summaryIdRef,
+      retrieveLocalMods,
+      mergeBufferedLocalModUpdates
+    );
+  const [getResourcePackList, isResourcePackListLoading, setResourcePacks] =
+    useInstanceResourceList(
+      summaryIdRef,
+      InstanceService.retrieveResourcePackList
+    );
+  const [
+    getServerResourcePackList,
+    isServerResourcePackListLoading,
+    setServerResourcePacks,
+  ] = useInstanceResourceList(
+    summaryIdRef,
+    InstanceService.retrieveServerResourcePackList
+  );
+  const [getSchematicList, isSchematicListLoading, setSchematics] =
+    useInstanceResourceList(
+      summaryIdRef,
+      InstanceService.retrieveSchematicList
+    );
+  const [getShaderPackList, isShaderPackListLoading, setShaderPacks] =
+    useInstanceResourceList(
+      summaryIdRef,
+      InstanceService.retrieveShaderPackList
+    );
+  const [getScreenshotList, isScreenshotListLoading, setScreenshots] =
+    useInstanceResourceList(
+      summaryIdRef,
+      InstanceService.retrieveScreenshotList,
+      sortScreenshots
+    );
 
   const clearAllResState = useCallback(() => {
     setWorlds(undefined);
@@ -139,7 +218,15 @@ export const InstanceContextProvider: React.FC<{
     setSchematics(undefined);
     setShaderPacks(undefined);
     setScreenshots(undefined);
-  }, []);
+  }, [
+    setWorlds,
+    setLocalMods,
+    setResourcePacks,
+    setServerResourcePacks,
+    setSchematics,
+    setShaderPacks,
+    setScreenshots,
+  ]);
 
   const updateSummaryInContext = useCallback(
     (path: string, value: any) => {
@@ -291,176 +378,6 @@ export const InstanceContextProvider: React.FC<{
     [instanceId, toast]
   );
 
-  const handleRetrieveWorldList = useCallback(async () => {
-    const id = summaryIdRef.current;
-    if (id === undefined) return;
-    const generation = beginResourceRequest("worlds", id);
-    const response = await InstanceService.retrieveWorldList(id);
-    if (!isCurrentResourceRequest("worlds", id, generation)) {
-      return "%CANCELLED%";
-    }
-    if (response.status === "success") {
-      const sorted = [...response.data].sort(
-        (a, b) => b.lastPlayedAt - a.lastPlayedAt
-      );
-      setWorlds(sorted);
-      return sorted;
-    } else {
-      toast({
-        title: response.message,
-        description: response.details,
-        status: "error",
-      });
-      setWorlds([]);
-      return [];
-    }
-  }, [beginResourceRequest, isCurrentResourceRequest, setWorlds, toast]);
-
-  const handleRetrieveLocalModList = useCallback(async () => {
-    const id = summaryIdRef.current;
-    if (id === undefined) return;
-    const generation = beginResourceRequest("localMods", id);
-    // Names found in the background may be announced before this response is
-    // handled, so collect them from now on.
-    localModUpdateBuffer.current.reset(id);
-    const response = await InstanceService.retrieveLocalModList(id);
-    if (!isCurrentResourceRequest("localMods", id, generation)) {
-      return "%CANCELLED%";
-    }
-    if (response.status === "success") {
-      const mods = mergeLocalModUpdates(
-        response.data,
-        localModUpdateBuffer.current.updates()
-      );
-      setLocalMods(mods);
-      return mods;
-    } else {
-      toast({
-        title: response.message,
-        description: response.details,
-        status: "error",
-      });
-      setLocalMods([]);
-      return [];
-    }
-  }, [beginResourceRequest, isCurrentResourceRequest, setLocalMods, toast]);
-
-  const handleRetrieveResourcePackList = useCallback(async () => {
-    const id = summaryIdRef.current;
-    if (id === undefined) return;
-    const generation = beginResourceRequest("resourcePacks", id);
-    const response = await InstanceService.retrieveResourcePackList(id);
-    if (!isCurrentResourceRequest("resourcePacks", id, generation)) {
-      return "%CANCELLED%";
-    }
-    if (response.status === "success") {
-      setResourcePacks(response.data);
-      return response.data;
-    } else {
-      toast({
-        title: response.message,
-        description: response.details,
-        status: "error",
-      });
-      setResourcePacks([]);
-      return [];
-    }
-  }, [beginResourceRequest, isCurrentResourceRequest, setResourcePacks, toast]);
-
-  const handleServerRetrieveResourcePackList = useCallback(async () => {
-    const id = summaryIdRef.current;
-    if (id === undefined) return;
-    const generation = beginResourceRequest("serverResourcePacks", id);
-    const response = await InstanceService.retrieveServerResourcePackList(id);
-    if (!isCurrentResourceRequest("serverResourcePacks", id, generation)) {
-      return "%CANCELLED%";
-    }
-    if (response.status === "success") {
-      setServerResourcePacks(response.data);
-      return response.data;
-    } else {
-      toast({
-        title: response.message,
-        description: response.details,
-        status: "error",
-      });
-      setServerResourcePacks([]);
-      return [];
-    }
-  }, [
-    beginResourceRequest,
-    isCurrentResourceRequest,
-    setServerResourcePacks,
-    toast,
-  ]);
-
-  const handleRetrieveSchematicList = useCallback(async () => {
-    const id = summaryIdRef.current;
-    if (id === undefined) return;
-    const generation = beginResourceRequest("schematics", id);
-    const response = await InstanceService.retrieveSchematicList(id);
-    if (!isCurrentResourceRequest("schematics", id, generation)) {
-      return "%CANCELLED%";
-    }
-    if (response.status === "success") {
-      setSchematics(response.data);
-      return response.data;
-    } else {
-      toast({
-        title: response.message,
-        description: response.details,
-        status: "error",
-      });
-      setSchematics([]);
-      return [];
-    }
-  }, [beginResourceRequest, isCurrentResourceRequest, setSchematics, toast]);
-
-  const handleRetrieveShaderPackList = useCallback(async () => {
-    const id = summaryIdRef.current;
-    if (id === undefined) return;
-    const generation = beginResourceRequest("shaderPacks", id);
-    const response = await InstanceService.retrieveShaderPackList(id);
-    if (!isCurrentResourceRequest("shaderPacks", id, generation)) {
-      return "%CANCELLED%";
-    }
-    if (response.status === "success") {
-      setShaderPacks(response.data);
-      return response.data;
-    } else {
-      toast({
-        title: response.message,
-        description: response.details,
-        status: "error",
-      });
-      setShaderPacks([]);
-      return [];
-    }
-  }, [beginResourceRequest, isCurrentResourceRequest, setShaderPacks, toast]);
-
-  const handleRetrieveScreenshotList = useCallback(async () => {
-    const id = summaryIdRef.current;
-    if (id === undefined) return;
-    const generation = beginResourceRequest("screenshots", id);
-    const response = await InstanceService.retrieveScreenshotList(id);
-    if (!isCurrentResourceRequest("screenshots", id, generation)) {
-      return "%CANCELLED%";
-    }
-    if (response.status === "success") {
-      const sorted = [...response.data].sort((a, b) => b.time - a.time);
-      setScreenshots(sorted);
-      return sorted;
-    } else {
-      toast({
-        title: response.message,
-        description: response.details,
-        status: "error",
-      });
-      setScreenshots([]);
-      return [];
-    }
-  }, [beginResourceRequest, isCurrentResourceRequest, setScreenshots, toast]);
-
   const handleUpdateInstanceConfig = useCallback(
     (path: string, value: any) => {
       if (instanceId !== undefined) {
@@ -530,49 +447,6 @@ export const InstanceContextProvider: React.FC<{
     }
   }, [instanceId, handleRetrieveInstanceGameConfig, toast]);
 
-  const [getWorldList, isWorldListLoading] = usePromisedGetState(
-    worlds,
-    summaryIdRef,
-    handleRetrieveWorldList
-  );
-
-  const [getLocalModList, isLocalModListLoading] = usePromisedGetState(
-    localMods,
-    summaryIdRef,
-    handleRetrieveLocalModList
-  );
-
-  const [getResourcePackList, isResourcePackListLoading] = usePromisedGetState(
-    resourcePacks,
-    summaryIdRef,
-    handleRetrieveResourcePackList
-  );
-
-  const [getServerResourcePackList, isServerResourcePackListLoading] =
-    usePromisedGetState(
-      serverResourcePacks,
-      summaryIdRef,
-      handleServerRetrieveResourcePackList
-    );
-
-  const [getSchematicList, isSchematicListLoading] = usePromisedGetState(
-    schematics,
-    summaryIdRef,
-    handleRetrieveSchematicList
-  );
-
-  const [getShaderPackList, isShaderPackListLoading] = usePromisedGetState(
-    shaderPacks,
-    summaryIdRef,
-    handleRetrieveShaderPackList
-  );
-
-  const [getScreenshotList, isScreenshotListLoading] = usePromisedGetState(
-    screenshots,
-    summaryIdRef,
-    handleRetrieveScreenshotList
-  );
-
   // Load the resource lists once the list has told what the instance is, and
   // again when an install finishes. An installing instance has none to read.
   const canLoadResources =
@@ -588,38 +462,25 @@ export const InstanceContextProvider: React.FC<{
         mods ? mergeLocalModUpdates(mods, payload.mods) : mods
       );
     });
-  }, []);
+  }, [setLocalMods]);
 
   useEffect(() => {
     if (instanceId && canLoadResources) {
-      getLocalModList(true).then((mods) => {
-        if (mods === GetStateFlag.Cancelled) return;
-        setLocalMods(mods);
-      });
-      getWorldList(true).then((worlds) => {
-        if (worlds === GetStateFlag.Cancelled) return;
-        setWorlds(worlds);
-      });
-      getResourcePackList(true).then((packs) => {
-        if (packs === GetStateFlag.Cancelled) return;
-        setResourcePacks(packs);
-      });
-      getServerResourcePackList(true).then((packs) => {
-        if (packs === GetStateFlag.Cancelled) return;
-        setServerResourcePacks(packs);
-      });
-      getSchematicList(true).then((schematics) => {
-        if (schematics === GetStateFlag.Cancelled) return;
-        setSchematics(schematics);
-      });
-      getShaderPackList(true).then((packs) => {
-        if (packs === GetStateFlag.Cancelled) return;
-        setShaderPacks(packs);
-      });
-      getScreenshotList(true).then((screenshots) => {
-        if (screenshots === GetStateFlag.Cancelled) return;
-        setScreenshots(screenshots);
-      });
+      const reload = <T,>(
+        getList: (sync?: boolean) => Promise<T | GetStateFlag | undefined>,
+        setList: (items: T | undefined) => void
+      ) => {
+        getList(true).then((items) => {
+          if (items !== GetStateFlag.Cancelled) setList(items);
+        });
+      };
+      reload(getLocalModList, setLocalMods);
+      reload(getWorldList, setWorlds);
+      reload(getResourcePackList, setResourcePacks);
+      reload(getServerResourcePackList, setServerResourcePacks);
+      reload(getSchematicList, setSchematics);
+      reload(getShaderPackList, setShaderPacks);
+      reload(getScreenshotList, setScreenshots);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [instanceId, canLoadResources]);
