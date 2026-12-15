@@ -760,6 +760,35 @@ async fn a_file_fetched_before_is_reused_and_a_stale_one_is_fetched_again() {
 }
 
 #[tokio::test]
+async fn a_hashless_file_must_match_the_declared_size_on_download_and_reuse() {
+  let root = crate::storage::test_support::TempDir::new("hashless-size");
+  let ask = || vec![manifest_download(&root.0, "mods/a.jar", None, Some(5))];
+  let fetch = |bytes: &'static [u8]| {
+    move |param: DownloadParam| async move {
+      fs::create_dir_all(param.dest.parent().unwrap()).unwrap();
+      fs::write(param.dest, bytes).unwrap();
+      Ok(())
+    }
+  };
+  assert_eq!(
+    download_files(&root.0, ask(), fetch(b"bad")).await.err(),
+    Some(InstanceError::ModpackUpdateVerifyFailed.into())
+  );
+  let files = download_files(&root.0, ask(), fetch(b"hello"))
+    .await
+    .unwrap();
+  let FileSource::Cached { path } = &files[0].source else {
+    panic!()
+  };
+  fs::write(path, b"truncated").unwrap();
+  let repaired = download_files(&root.0, ask(), fetch(b"hello"))
+    .await
+    .unwrap();
+  assert_eq!(repaired[0].key.sha1, HELLO_SHA1);
+  assert_eq!(fs::read(path).unwrap(), b"hello");
+}
+
+#[tokio::test]
 async fn a_failed_download_of_a_hashless_file_is_an_error_and_leaves_no_file() {
   let root = hashless_root();
   let fetch = |param: DownloadParam| async move {

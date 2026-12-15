@@ -35,6 +35,7 @@ export enum InstanceError {
   InstallProfileParseError = "INSTALL_PROFILE_PARSE_ERROR",
   ModLoaderVersionParseError = "MOD_LOADER_VERSION_PARSE_ERROR",
   ModpackManifestParseError = "MODPACK_MANIFEST_PARSE_ERROR",
+  CurseforgeFileUnavailable = "CURSEFORGE_FILE_UNAVAILABLE",
   NetworkError = "NETWORK_ERROR",
   UnsupportedModLoader = "UNSUPPORTED_MOD_LOADER",
   NotSupportChangeModLoader = "NOT_SUPPORT_CHANGE_MOD_LOADER",

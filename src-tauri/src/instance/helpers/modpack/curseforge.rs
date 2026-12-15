@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::env;
 use std::fs::File;
 use std::future::Future;
 use std::io::Read;
@@ -9,8 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use async_trait::async_trait;
-use futures::{StreamExt, TryStreamExt};
-use lazy_static::lazy_static;
+use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_http::reqwest;
@@ -22,31 +20,39 @@ use crate::instance::helpers::modpack::curseforge_cache::{
 };
 use crate::instance::helpers::modpack::misc::{ModpackDownload, ModpackManifest, ModpackMetaInfo};
 use crate::instance::models::misc::{InstanceError, ModLoader, ModLoaderType};
-use crate::launcher_config::models::LauncherConfig;
-use crate::resource::helpers::curseforge::misc::has_official_api_key;
+use crate::resource::helpers::curseforge::misc::{authenticated, has_official_api_key};
 use crate::resource::helpers::mcim::{
-  acquire_mcim_api_permit_for, curseforge_api_base, get_content_source_priority_list, ContentSource,
+  acquire_mcim_api_permit_for, content_source_priority, curseforge_api_base, ContentSource,
 };
 use crate::resource::models::OtherResourceSource;
 use crate::tasks::download::DownloadParam;
 use crate::utils::web::ApiClient;
-use std::sync::Mutex;
 
-lazy_static! {
-  static ref CURSEFORGE_API_KEY: String = env::var("USTBL_CURSEFORGE_API_KEY").unwrap_or_default();
+const WEBSITE_BASE: &str = "https://www.curseforge.com/api/v1";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MetadataSource {
+  Api(ContentSource),
+  Website,
 }
 
-/// Source order for CurseForge metadata lookups, following the resource download
-/// strategy.
-///
-/// Without an API key the official host only answers `403`, so the MCIM mirror is
-/// the source that actually keeps CurseForge modpacks installable.
-fn curseforge_content_sources(app: &AppHandle) -> Vec<ContentSource> {
-  app
-    .state::<Mutex<LauncherConfig>>()
-    .lock()
-    .map(|config| get_content_source_priority_list(&config))
-    .unwrap_or_else(|_| vec![ContentSource::Mcim, ContentSource::Official])
+/// The website only supports individual file lookups, not bulk metadata or
+/// project classification. Never turn a large manifest into a website crawl.
+fn metadata_sources(
+  priority: &[ContentSource],
+  has_key: bool,
+  single_file: bool,
+) -> Vec<MetadataSource> {
+  let mut sources = Vec::new();
+  for &source in priority {
+    if source == ContentSource::Mcim || has_key {
+      sources.push(MetadataSource::Api(source));
+    }
+    if source == ContentSource::Official && single_file {
+      sources.push(MetadataSource::Website);
+    }
+  }
+  sources
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
@@ -98,6 +104,16 @@ pub struct CurseForgeFileData {
   pub hashes: Option<Vec<CurseForgeFileHash>>,
 }
 
+impl CurseForgeFileData {
+  fn matches(&self, project_id: u64, file_id: u64) -> bool {
+    // Some single-file API responses omit the IDs. An explicit mismatch is
+    // never a match, even if the filename looks right.
+    (self.id == 0 || self.id == file_id)
+      && (self.mod_id == 0 || self.mod_id == project_id)
+      && crate::utils::fs::is_plain_file_name(Path::new(&self.file_name))
+  }
+}
+
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct CurseForgeFileHash {
   pub value: String,
@@ -107,6 +123,42 @@ pub struct CurseForgeFileHash {
 #[derive(Deserialize, Debug, Clone)]
 struct CurseForgeDataRes<T> {
   data: T,
+}
+
+/// The public file page uses a different schema and does not supply a digest.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WebsiteFile {
+  id: u64,
+  project_id: u64,
+  file_name: String,
+  file_length: u64,
+  status: u32,
+}
+
+impl WebsiteFile {
+  fn checked(self, project_id: u64, file_id: u64) -> Option<CurseForgeFileData> {
+    if self.project_id != project_id
+      || self.id != file_id
+      || self.status != 4 // Approved
+      || self.file_length == 0
+      || !crate::utils::fs::is_plain_file_name(Path::new(&self.file_name))
+    {
+      return None;
+    }
+    Some(CurseForgeFileData {
+      id: file_id,
+      mod_id: project_id,
+      file_name: self.file_name,
+      file_length: Some(self.file_length),
+      // No trusted hash: bind the download to the very same official file,
+      // not a reconstructed mirror URL. The archive reader hashes it locally.
+      download_url: Some(format!(
+        "{WEBSITE_BASE}/mods/{project_id}/files/{file_id}/download"
+      )),
+      hashes: None,
+    })
+  }
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
@@ -160,15 +212,21 @@ trait MetadataClient: Send + Sync {
 /// Sends metadata requests to the configured sources in order.
 struct HttpMetadataClient {
   client: reqwest::Client,
-  priority: Vec<ContentSource>,
+  api_sources: Vec<MetadataSource>,
+  file_sources: Vec<MetadataSource>,
   requests: AtomicUsize,
 }
 
 impl HttpMetadataClient {
   fn new(client: reqwest::Client, priority: Vec<ContentSource>) -> Self {
+    let has_key = has_official_api_key();
+    let api_sources = metadata_sources(&priority, has_key, false);
+    let file_sources = metadata_sources(&priority, has_key, true);
+    log::info!("CurseForge metadata: bulk={api_sources:?}, single file={file_sources:?}");
     Self {
       client,
-      priority,
+      api_sources,
+      file_sources,
       requests: AtomicUsize::new(0),
     }
   }
@@ -178,61 +236,58 @@ impl HttpMetadataClient {
     self.requests.load(Ordering::Relaxed)
   }
 
-  /// Fetch a CurseForge API document, trying the configured sources in order.
-  /// A JSON `body` makes it a `POST`.
+  async fn request<T>(
+    &self,
+    source: MetadataSource,
+    endpoint: &str,
+    body: Option<&serde_json::Value>,
+  ) -> Result<T, String>
+  where
+    T: serde::de::DeserializeOwned,
+  {
+    let base = match source {
+      MetadataSource::Api(api) => curseforge_api_base(api),
+      MetadataSource::Website => WEBSITE_BASE,
+    };
+    let url = format!("{base}{endpoint}");
+    let request = match body {
+      Some(body) => self.client.post(&url).json(body),
+      None => self.client.get(&url),
+    };
+    let request = match source {
+      MetadataSource::Api(api) => authenticated(request, api),
+      MetadataSource::Website => request.header("accept", "application/json"),
+    };
+    let _permit = acquire_mcim_api_permit_for(&url).await;
+    self.requests.fetch_add(1, Ordering::Relaxed);
+    let response = request.send().await.map_err(|err| {
+      log::warn!("CurseForge request to {url} failed: {err}");
+      "NETWORK_ERROR".to_owned()
+    })?;
+    if !response.status().is_success() {
+      log::warn!("CurseForge request to {url} failed: {}", response.status());
+      return Err(format!("HTTP {}", response.status().as_u16()));
+    }
+    response
+      .json::<CurseForgeDataRes<T>>()
+      .await
+      .map(|res| res.data)
+      .map_err(|err| {
+        log::warn!("Invalid CurseForge response from {url}: {err}");
+        "INVALID_RESPONSE".to_owned()
+      })
+  }
+
   async fn fetch<T>(&self, endpoint: &str, body: Option<&serde_json::Value>) -> USTBLResult<T>
   where
     T: serde::de::DeserializeOwned,
   {
-    let mut last_error: Option<USTBLError> = None;
-
-    for source in &self.priority {
-      // The key is only meaningful on the official host, and is never sent to the
-      // mirror.
-      if *source == ContentSource::Official && !has_official_api_key() {
-        continue;
-      }
-
-      let url = format!("{}{}", curseforge_api_base(*source), endpoint);
-      let request = match body {
-        Some(body) => self.client.post(&url).json(body),
-        None => self.client.get(&url),
-      }
-      .header("accept", "application/json");
-      let request = match source {
-        ContentSource::Official => request.header("x-api-key", CURSEFORGE_API_KEY.as_str()),
-        ContentSource::Mcim => request,
-      };
-
-      // Mirror metadata shares the global budget so that installing a modpack does
-      // not flood the mirror with parallel file lookups.
-      let _permit = acquire_mcim_api_permit_for(&url).await;
-
-      self.requests.fetch_add(1, Ordering::Relaxed);
-      match request.send().await {
-        Ok(response) if response.status().is_success() => match response.json::<T>().await {
-          Ok(value) => return Ok(value),
-          Err(error) => {
-            eprintln!("{:?}", error);
-            last_error = Some(USTBLError(format!("{:?}", error)));
-          }
-        },
-        Ok(response) => {
-          log::warn!(
-            "CurseForge request to {} failed with status {}",
-            url,
-            response.status()
-          );
-          last_error = Some(InstanceError::NetworkError.into());
-        }
-        Err(error) => {
-          log::warn!("CurseForge request to {} failed: {:?}", url, error);
-          last_error = Some(InstanceError::NetworkError.into());
-        }
+    for &source in &self.api_sources {
+      if let Ok(data) = self.request(source, endpoint, body).await {
+        return Ok(data);
       }
     }
-
-    Err(last_error.unwrap_or_else(|| InstanceError::NetworkError.into()))
+    Err(InstanceError::NetworkError.into())
   }
 }
 
@@ -240,49 +295,70 @@ impl HttpMetadataClient {
 impl MetadataClient for HttpMetadataClient {
   async fn mods(&self, ids: &[u64]) -> USTBLResult<Vec<CurseForgeProject>> {
     let body = serde_json::json!({ "modIds": ids, "filterPcOnly": false });
-    let res: CurseForgeDataRes<Vec<CurseForgeProject>> = self.fetch("/mods", Some(&body)).await?;
-    Ok(res.data)
+    self.fetch("/mods", Some(&body)).await
   }
 
   async fn files(&self, ids: &[u64]) -> USTBLResult<Vec<CurseForgeFileData>> {
     let body = serde_json::json!({ "fileIds": ids });
-    let res: CurseForgeDataRes<Vec<CurseForgeFileData>> =
-      self.fetch("/mods/files", Some(&body)).await?;
-    Ok(res.data)
+    self.fetch("/mods/files", Some(&body)).await
   }
 
   async fn mod_by_id(&self, id: u64) -> USTBLResult<CurseForgeProject> {
-    let res: CurseForgeDataRes<CurseForgeProject> =
-      self.fetch(&format!("/mods/{id}"), None).await?;
-    Ok(res.data)
+    self.fetch(&format!("/mods/{id}"), None).await
   }
 
   async fn file_by_id(&self, project_id: u64, file_id: u64) -> USTBLResult<CurseForgeFileData> {
-    let res: CurseForgeDataRes<CurseForgeFileData> = self
-      .fetch(&format!("/mods/{project_id}/files/{file_id}"), None)
-      .await?;
-    Ok(res.data)
+    let endpoint = format!("/mods/{project_id}/files/{file_id}");
+    let mut failures = Vec::new();
+    for &source in &self.file_sources {
+      let result = match source {
+        MetadataSource::Website => self
+          .request::<WebsiteFile>(source, &endpoint, None)
+          .await
+          .map(|file| file.checked(project_id, file_id)),
+        MetadataSource::Api(_) => self
+          .request::<CurseForgeFileData>(source, &endpoint, None)
+          .await
+          .map(|file| file.matches(project_id, file_id).then_some(file)),
+      };
+      let reason = match result {
+        Ok(Some(file)) => {
+          log::info!("CurseForge {project_id}/{file_id} resolved by {source:?}");
+          return Ok(file);
+        }
+        Ok(None) => "INVALID_METADATA".to_owned(),
+        Err(reason) => reason,
+      };
+      let label = match source {
+        MetadataSource::Api(ContentSource::Mcim) => "MCIM",
+        MetadataSource::Api(ContentSource::Official) => "CurseForge API",
+        MetadataSource::Website => "CurseForge",
+      };
+      failures.push(format!("{label}: {reason}"));
+    }
+    let detail = serde_json::json!({
+      "file": format!("{project_id}/{file_id}"), "detail": failures.join(", "),
+    });
+    Err(USTBLError(format!(
+      "{}:{detail}",
+      InstanceError::CurseforgeFileUnavailable
+    )))
   }
 }
 
 /// Look up `ids` in batches of [`BATCH_SIZE`].
 ///
 /// The batch endpoints leave unknown ids out instead of failing, so whatever is
-/// still missing is asked for in a second batch, then one by one. A batch that
-/// fails outright counts as all of its ids missing. The one-by-one step stops
-/// at the first error, which keeps an unreachable server from costing one
-/// failed request per id.
-async fn lookup_in_batches<T, B, BF, S, SF>(
+/// still missing is asked for in a second batch. Finish both sets of batches
+/// before the fallible single lookups so complete answers can be cached.
+async fn lookup_in_batches<T, B, BF>(
   ids: &[u64],
-  id_of: fn(&T) -> u64,
+  id_of: impl Fn(&T) -> Option<u64>,
   batch: B,
-  single: S,
-) -> USTBLResult<HashMap<u64, T>>
+) -> (HashMap<u64, T>, Vec<u64>)
 where
   B: Fn(Vec<u64>) -> BF,
   BF: Future<Output = USTBLResult<Vec<T>>>,
-  S: Fn(u64) -> SF,
-  SF: Future<Output = USTBLResult<T>>,
 {
   let mut found: HashMap<u64, T> = HashMap::new();
   let mut pending: Vec<u64> = Vec::new();
@@ -310,8 +386,7 @@ where
       match result {
         Ok(items) => {
           for item in items {
-            let id = id_of(&item);
-            if pending.contains(&id) {
+            if let Some(id) = id_of(&item).filter(|id| pending.contains(id)) {
               found.insert(id, item);
             }
           }
@@ -322,65 +397,66 @@ where
     pending.retain(|id| !found.contains_key(id));
   }
 
-  if !pending.is_empty() {
-    log::info!(
-      "CurseForge batch lookup left {} ids out, asking one by one",
-      pending.len()
-    );
-    let singles: Vec<(u64, T)> = futures::stream::iter(pending)
-      .map(|id| {
-        let lookup = single(id);
-        async move { lookup.await.map(|item| (id, item)) }
-      })
-      .buffer_unordered(SINGLE_FALLBACK_CONCURRENCY)
-      .try_collect()
-      .await?;
-    found.extend(singles);
-  }
-
-  Ok(found)
+  (found, pending)
 }
 
-/// Fetch the metadata of every file in `files` with batched requests, keyed by
-/// file id.
-async fn fetch_file_metas(
+/// Stop at the first error; an outage should not cost one failed request per id.
+async fn fill_missing<T, F: Future<Output = USTBLResult<T>>>(
+  found: &mut HashMap<u64, T>,
+  pending: Vec<u64>,
+  single: impl Fn(u64) -> F,
+) -> USTBLResult<()> {
+  let mut results = futures::stream::iter(pending)
+    .map(|id| {
+      let lookup = single(id);
+      async move { lookup.await.map(|item| (id, item)) }
+    })
+    .buffer_unordered(SINGLE_FALLBACK_CONCURRENCY);
+  while let Some(result) = results.next().await {
+    let (id, item) = result?;
+    found.insert(id, item);
+  }
+  Ok(())
+}
+
+async fn resolve_misses(
   client: &dyn MetadataClient,
   files: &[CurseForgeFiles],
-) -> USTBLResult<HashMap<u64, CurseForgeFileMeta>> {
-  if files.is_empty() {
-    return Ok(HashMap::new());
-  }
-
+  metas: &mut HashMap<u64, CurseForgeFileMeta>,
+) -> USTBLResult<()> {
   let project_of: HashMap<u64, u64> = files.iter().map(|f| (f.file_id, f.project_id)).collect();
   let file_ids: Vec<u64> = files.iter().map(|f| f.file_id).collect();
   let project_ids: Vec<u64> = files.iter().map(|f| f.project_id).collect();
 
-  let (file_data, projects) = tokio::try_join!(
+  let ((mut file_data, missing_files), (mut projects, missing_projects)) = tokio::join!(
     lookup_in_batches(
       &file_ids,
-      |file: &CurseForgeFileData| file.id,
-      |ids| async move { client.files(&ids).await },
-      |id| {
-        let project_id = project_of[&id];
-        async move {
-          let mut file = client.file_by_id(project_id, id).await?;
-          file.id = id;
-          file.mod_id = project_id;
-          Ok(file)
-        }
+      |file: &CurseForgeFileData| {
+        let project = *project_of.get(&file.id)?;
+        file.matches(project, file.id).then_some(file.id)
       },
+      |ids| async move { client.files(&ids).await },
     ),
     lookup_in_batches(
       &project_ids,
-      |project: &CurseForgeProject| project.id,
+      |project: &CurseForgeProject| Some(project.id),
       |ids| async move { client.mods(&ids).await },
-      |id| async move { client.mod_by_id(id).await },
     ),
-  )?;
+  );
+  let result = tokio::try_join!(
+    fill_missing(&mut file_data, missing_files, |id| client
+      .file_by_id(project_of[&id], id)),
+    fill_missing(&mut projects, missing_projects, |id| client.mod_by_id(id)),
+  );
 
-  let mut metas = HashMap::with_capacity(file_data.len());
   for (file_id, file) in file_data {
     let project_id = project_of[&file_id];
+    let Some(project) = projects.get(&project_id) else {
+      continue;
+    };
+    if project.id != project_id || !file.matches(project_id, file_id) {
+      return Err(InstanceError::ModpackUpdateRemoteInvalid.into());
+    }
     let sha1 = file
       .hashes
       .as_ref()
@@ -390,9 +466,7 @@ async fn fetch_file_metas(
       file_id,
       CurseForgeFileMeta {
         project_id,
-        class_id: projects
-          .get(&project_id)
-          .and_then(|project| project.class_id),
+        class_id: project.class_id,
         download_url: file.download_url.filter(|url| !url.is_empty()),
         file_name: file.file_name,
         file_length: file.file_length,
@@ -400,7 +474,7 @@ async fn fetch_file_metas(
       },
     );
   }
-  Ok(metas)
+  result.map(|_| ())
 }
 
 /// Serializes cache writes, so two installs finishing together cannot drop each
@@ -413,32 +487,30 @@ struct ResolvedMetas {
   cache_hits: usize,
 }
 
-/// Like [`fetch_file_metas`], but files already in the persistent cache at
-/// `cache_path` are not requested again, and complete answers for the others
-/// are stored. Cache problems never fail the lookup.
+/// Reuse complete answers and store new ones even when another file was missing.
+/// Cache problems never fail the lookup.
 async fn fetch_file_metas_cached(
   client: &dyn MetadataClient,
   files: &[CurseForgeFiles],
   cache_path: Option<&Path>,
 ) -> USTBLResult<ResolvedMetas> {
-  let Some(cache_path) = cache_path else {
-    return Ok(ResolvedMetas {
-      metas: fetch_file_metas(client, files).await?,
-      cache_hits: 0,
-    });
-  };
-
-  let cache = {
+  let cache = if let Some(cache_path) = cache_path {
     let path = cache_path.to_path_buf();
     tokio::task::spawn_blocking(move || FileMetaCache::load(&path))
       .await
       .unwrap_or_default()
+  } else {
+    FileMetaCache::default()
   };
 
   let mut metas: HashMap<u64, CurseForgeFileMeta> = HashMap::new();
+  let mut seen = HashMap::new();
   let mut misses: Vec<CurseForgeFiles> = Vec::new();
   for file in files {
-    if metas.contains_key(&file.file_id) {
+    if let Some(previous) = seen.insert(file.file_id, file.project_id) {
+      if previous != file.project_id {
+        return Err(InstanceError::ModpackUpdateRemoteInvalid.into());
+      }
       continue;
     }
     match cache.get(file.file_id, file.project_id) {
@@ -452,7 +524,8 @@ async fn fetch_file_metas_cached(
   let cache_hits = hit_ids.len();
 
   if !misses.is_empty() {
-    let fetched = fetch_file_metas(client, &misses).await?;
+    let mut fetched = HashMap::new();
+    let result = resolve_misses(client, &misses, &mut fetched).await;
     let storable: Vec<(u64, CurseForgeFileMeta)> = fetched
       .iter()
       .filter(|(_, meta)| is_cacheable(meta))
@@ -460,7 +533,7 @@ async fn fetch_file_metas_cached(
       .collect();
     metas.extend(fetched);
 
-    if !storable.is_empty() {
+    if let Some(cache_path) = cache_path.filter(|_| !storable.is_empty()) {
       let path = cache_path.to_path_buf();
       let _guard = CACHE_WRITE_LOCK.lock().await;
       let saved = tokio::task::spawn_blocking(move || {
@@ -481,6 +554,7 @@ async fn fetch_file_metas_cached(
         Err(error) => log::warn!("Failed to store CurseForge metadata cache: {error}"),
       }
     }
+    result?;
   }
 
   Ok(ResolvedMetas { metas, cache_hits })
@@ -610,7 +684,7 @@ impl ModpackManifest for CurseForgeManifest {
     let started = Instant::now();
     let client = HttpMetadataClient::new(
       app.state::<ApiClient>().inner().0.clone(),
-      curseforge_content_sources(app),
+      content_source_priority(app),
     );
 
     let store_path = crate::APP_DATA_DIR.get().map(|dir| cache_path(dir));
@@ -648,6 +722,13 @@ impl ModpackManifest for CurseForgeManifest {
 mod tests {
   use super::*;
   use std::sync::Mutex as StdMutex;
+
+  async fn fetch_file_metas(
+    client: &dyn MetadataClient,
+    files: &[CurseForgeFiles],
+  ) -> USTBLResult<HashMap<u64, CurseForgeFileMeta>> {
+    Ok(fetch_file_metas_cached(client, files, None).await?.metas)
+  }
 
   #[test]
   fn recommended_ram_is_read_from_the_manifest() {
@@ -804,6 +885,66 @@ mod tests {
         required: true,
       })
       .collect()
+  }
+
+  #[test]
+  fn the_public_file_endpoint_follows_resource_priority_without_becoming_a_batch_source() {
+    use crate::launcher_config::models::LauncherConfig;
+    use crate::resource::helpers::mcim::get_content_source_priority_list;
+    use ContentSource::{Mcim, Official};
+    use MetadataSource::{Api, Website};
+    let mut config = LauncherConfig::default();
+    config.download.source.strategy = "official".into();
+    config.download.resource.strategy = "mirror".into();
+    let priority = get_content_source_priority_list(&config);
+    assert_eq!(
+      metadata_sources(&priority, false, true),
+      [Api(Mcim), Website]
+    );
+    config.download.resource.strategy = "official".into();
+    let priority = get_content_source_priority_list(&config);
+    assert_eq!(metadata_sources(&priority, false, false), [Api(Mcim)]);
+    assert_eq!(
+      metadata_sources(&priority, false, true),
+      [Website, Api(Mcim)]
+    );
+    assert_eq!(
+      metadata_sources(&priority, true, false),
+      [Api(Official), Api(Mcim)]
+    );
+    assert_eq!(
+      metadata_sources(&priority, true, true),
+      [Api(Official), Website, Api(Mcim)]
+    );
+  }
+
+  #[test]
+  fn an_alternate_file_is_bound_to_its_own_project_and_download_not_the_parent() {
+    let mut raw = serde_json::json!({
+      "id": 9712478, "projectId": 1617673, "parentProjectFileId": 9712477,
+      "fileName": "neofontrender-0.8.1-full.jar", "fileLength": 31737414, "status": 4
+    });
+    let parse =
+      |value: &serde_json::Value| serde_json::from_value::<WebsiteFile>(value.clone()).unwrap();
+    let file = parse(&raw).checked(1617673, 9712478).unwrap();
+    assert_eq!(file.file_length, Some(31737414));
+    assert!(file.hashes.is_none());
+    assert_eq!(
+      file.download_url.as_deref(),
+      Some("https://www.curseforge.com/api/v1/mods/1617673/files/9712478/download")
+    );
+    assert!(parse(&raw).checked(1617673, 9712477).is_none());
+    assert!(parse(&raw).checked(1, 9712478).is_none());
+    for (key, value) in [
+      ("fileLength", serde_json::json!(0)),
+      ("status", serde_json::json!(5)),
+      ("fileName", serde_json::json!("../bad.jar")),
+    ] {
+      let old = raw[key].take();
+      raw[key] = value;
+      assert!(parse(&raw).checked(1617673, 9712478).is_none());
+      raw[key] = old;
+    }
   }
 
   #[test]
@@ -1100,6 +1241,32 @@ mod tests {
       .unwrap();
 
     assert_eq!(second.cache_hits, 0);
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+  }
+
+  #[tokio::test]
+  async fn a_missing_file_does_not_discard_the_other_complete_answers() {
+    let path = cache_test_path();
+    let mut client = FakeClient::with_files(&[(1, 100, Some(6)), (2, 200, Some(12))]);
+    client.hidden_until_call.insert(2, usize::MAX);
+    client.unknown.push(2);
+    let files = manifest_files(&[(100, 1), (200, 2)]);
+    assert!(fetch_file_metas_cached(&client, &files, Some(&path))
+      .await
+      .is_err());
+    let cache = FileMetaCache::load(&path);
+    assert!(cache.get(1, 100).is_some());
+    assert!(cache.get(2, 200).is_none());
+    client.unknown.clear();
+    let retry = fetch_file_metas_cached(&client, &files, Some(&path))
+      .await
+      .unwrap();
+    assert_eq!(retry.cache_hits, 1);
+    assert_eq!(retry.metas.len(), 2);
+    let conflicting = manifest_files(&[(100, 1), (200, 1)]);
+    assert!(fetch_file_metas_cached(&client, &conflicting, Some(&path))
+      .await
+      .is_err());
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
   }
 

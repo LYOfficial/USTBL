@@ -572,14 +572,14 @@
       "title": "源",
       "settings": {
         "strategy": {
-          "title": "下載源選擇策略",
+          "title": "遊戲與載入器下載源",
           "auto": "自動選擇",
           "official": "官方源優先",
           "mirror": "鏡像源優先"
         },
         "resourceStrategy": {
-          "title": "資源下載源選擇策略",
-          "description": "模組、光影、資源包等 Modrinth / CurseForge 資源的資訊與檔案取得方式，可選用 MCIM 鏡像站加速",
+          "title": "Modrinth 與 CurseForge 資源下載源",
+          "description": "用於模組、整合包相依檔案等資源。未設定 CurseForge API Key 時，批次查詢使用 MCIM，缺少的檔案按所選順序個別查詢。",
           "auto": "自動選擇",
           "official": "官方源優先",
           "mirror": "鏡像源優先（MCIM）"
@@ -880,6 +880,7 @@
     }
   },
   "FileError": {
+    "CURSEFORGE_FILE_UNAVAILABLE": "無法取得 CurseForge 相依檔案資訊（專案 ID/檔案 ID：{{file}}）。{{detail}}",
     "FILE_BLOCKED_BY_ANTIVIRUS": "檔案 {{file}} 被防毒軟體攔截。請在 Windows 安全性中允許該檔案，或把遊戲目錄加入排除項後重試。",
     "FILE_MISSING": "找不到檔案 {{file}}，可能已被刪除、移動或被防毒軟體隔離。請檢查後重試。",
     "FILE_INACCESSIBLE": "無法存取檔案 {{file}}，可能正被遊戲或其他程式佔用，或沒有權限。請關閉相關程式後重試。",
