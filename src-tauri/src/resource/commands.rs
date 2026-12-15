@@ -74,8 +74,17 @@ pub async fn fetch_mod_loader_version_list(
   app: AppHandle,
   game_version: String,
   mod_loader_type: ModLoaderType,
+  required_version: Option<(String, String)>,
 ) -> USTBLResult<Vec<ModLoaderResourceInfo>> {
-  loader_versions(&app, &game_version, mod_loader_type, None).await
+  loader_versions(
+    &app,
+    &game_version,
+    mod_loader_type,
+    required_version
+      .as_ref()
+      .map(|(canonical, original)| (canonical.as_str(), original.as_str())),
+  )
+  .await
 }
 
 pub(crate) async fn loader_versions(

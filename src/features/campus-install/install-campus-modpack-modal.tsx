@@ -97,7 +97,8 @@ const InstallCampusModpackModal: React.FC<InstallCampusModpackModalProps> = ({
   const resolveLoader = async (loader: ModLoaderType) => {
     const loaderResp = await ResourceService.fetchModLoaderVersionList(
       line.gameVersion,
-      loader
+      loader,
+      [canonicalVersion, line.loaderVersion]
     );
     if (loaderResp.status !== "success") {
       toast({
