@@ -1,13 +1,12 @@
 use crate::error::{USTBLError, USTBLResult};
-use crate::instance::helpers::client_json::{
-  FeaturesInfo, IsAllowed, LibrariesValue, McClientInfo,
-};
+use crate::instance::helpers::client_json::{LibrariesValue, McClientInfo};
 use crate::instance::helpers::loader::common::{installer_task_group, is_valid_installer};
 use crate::instance::helpers::loader::forge::InstallProfile;
 use crate::instance::helpers::misc::get_instance_subdir_paths;
 use crate::instance::models::misc::{Instance, InstanceError, InstanceSubdirType, ModLoader};
 use crate::launch::helpers::file_validator::{
-  convert_library_name_to_path, merge_library_lists, safe_relative_library_path,
+  convert_library_name_to_path, get_native_library_artifacts, get_nonnative_library_artifacts,
+  merge_library_lists, safe_relative_library_path,
 };
 use crate::resource::helpers::loader_meta::cleanroom::{
   sources as cleanroom_sources, GAME_VERSION,
@@ -139,35 +138,6 @@ fn normalize_cleanroom_library(lib: &mut LibrariesValue) -> USTBLResult<()> {
   Ok(())
 }
 
-// Cleanroom uses a compound OS name for Apple Silicon, whereas the launcher
-// matches OS and Rust architecture separately.
-fn normalize_platform(lib: &mut LibrariesValue) {
-  for os in lib.rules.iter_mut().filter_map(|rule| rule.os.as_mut()) {
-    if os.name == "osx-arm64" {
-      os.name = "osx".into();
-      os.arch = Some("aarch64".into());
-    }
-  }
-}
-
-// Filter before comparing versions: a newer macOS-only jar must not displace
-// the Windows/Linux jar. Native extraction and classpath are separate roles.
-fn merge_with_natives(base: &[LibrariesValue], extra: &[LibrariesValue]) -> Vec<LibrariesValue> {
-  let features = FeaturesInfo::default();
-  let (cp, natives): (Vec<_>, Vec<_>) = base
-    .iter()
-    .chain(extra)
-    .cloned()
-    .filter_map(|mut lib| {
-      normalize_platform(&mut lib);
-      lib.is_allowed(&features).unwrap_or(false).then_some(lib)
-    })
-    .partition(|lib| lib.natives.is_none());
-  let mut merged = merge_library_lists(&cp, &[]);
-  merged.extend(merge_library_lists(&natives, &[]));
-  merged
-}
-
 /// Earlier installs lost conditional variants in the flattened list, but the
 /// installer patch still holds them. Restore them in memory before validation.
 pub fn restore_platform_libraries(client: &mut McClientInfo) {
@@ -184,7 +154,7 @@ pub fn restore_platform_libraries(client: &mut McClientInfo) {
     .cloned()
     .collect();
   if !variants.is_empty() {
-    client.libraries = merge_with_natives(&client.libraries, &variants);
+    client.libraries = merge_library_lists(&client.libraries, &variants);
   }
 }
 
@@ -276,38 +246,35 @@ fn apply_cleanroom_profile(
   let mut task_params = Vec::new();
   for lib in &mut cleanroom_info.libraries {
     normalize_cleanroom_library(lib)?;
-    if let Some(downloads) = &lib.downloads {
-      if let Some(artifact) = &downloads.artifact {
-        push_library_download(
-          lib_dir,
-          priority,
-          &artifact.path,
-          &artifact.url,
-          &artifact.sha1,
-          &mut task_params,
-        )?;
-      }
-      if let Some(classifiers) = &downloads.classifiers {
-        for artifact in classifiers.values() {
-          push_library_download(
-            lib_dir,
-            priority,
-            &artifact.path,
-            &artifact.url,
-            &artifact.sha1,
-            &mut task_params,
-          )?;
-        }
-      }
-    }
   }
 
   client_info.main_class = cleanroom_info.main_class.clone();
   if let Some(java) = cleanroom_info.java_version.clone() {
     client_info.java_version = Some(java);
   }
-  client_info.libraries = merge_with_natives(&client_info.libraries, &cleanroom_info.libraries);
+  client_info.libraries = merge_library_lists(&client_info.libraries, &cleanroom_info.libraries);
   remove_legacy_libraries(client_info);
+
+  // Vanilla files already have their own task group. Only schedule installer
+  // artifacts that survived the same selection used by validation and launch.
+  let installer_artifacts: HashSet<_> = get_nonnative_library_artifacts(&cleanroom_info)
+    .into_iter()
+    .chain(get_native_library_artifacts(&cleanroom_info))
+    .collect();
+  for artifact in get_nonnative_library_artifacts(client_info)
+    .into_iter()
+    .chain(get_native_library_artifacts(client_info))
+    .filter(|artifact| installer_artifacts.contains(artifact))
+  {
+    push_library_download(
+      lib_dir,
+      priority,
+      &artifact.path,
+      &artifact.url,
+      &artifact.sha1,
+      &mut task_params,
+    )?;
+  }
 
   let (arguments, minecraft_arguments) = if cleanroom_info.arguments.is_some() {
     (cleanroom_info.arguments.clone(), None)
@@ -414,9 +381,6 @@ pub async fn download_cleanroom_libraries(
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::launch::helpers::file_validator::{
-    get_native_library_artifacts, get_nonnative_library_artifacts,
-  };
   use crate::storage::test_support::TempDir;
   use serde_json::json;
   use std::io::Write;
@@ -545,6 +509,20 @@ mod tests {
       .iter()
       .any(|a| a.path == "org/lwjgl/lwjgl/3.4.1/lwjgl-3.4.1-unsafe.jar"));
     assert_eq!(get_native_library_artifacts(&client).len(), 1);
+    let expected_downloads: HashSet<_> = nonnative
+      .into_iter()
+      .chain(get_native_library_artifacts(&client))
+      .filter(|a| !a.url.is_empty())
+      .map(|a| lib_dir.join(a.path))
+      .collect();
+    let downloads = tasks
+      .iter()
+      .filter_map(|task| match task {
+        PTaskParam::Download(d) => Some(d.dest.clone()),
+        _ => None,
+      })
+      .collect::<HashSet<_>>();
+    assert_eq!(downloads, expected_downloads);
     assert!(tasks.iter().any(|t| matches!(
       t,
       PTaskParam::Download(d) if d.dest == lib_dir.join("org/lwjgl/lwjgl/3.4.1/lwjgl-3.4.1-unsafe.jar")

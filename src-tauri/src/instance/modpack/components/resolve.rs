@@ -12,6 +12,7 @@ use super::snapshot::{
 use crate::error::{USTBLError, USTBLResult};
 use crate::file_error::AtPath;
 use crate::instance::helpers::client_json::*;
+use crate::instance::helpers::library_rules::{allowed, host_os, native_platform_keys};
 #[cfg(test)]
 use crate::instance::modpack::formats::manifest::ModpackManifest;
 use crate::instance::modpack::formats::multimc::{MultiMcComponent, MultiMcManifest};
@@ -542,15 +543,7 @@ impl ResolvedProfile {
         main = Some(raw.clone());
       }
     }
-    // A component can declare a classpath jar and its extract-only natives as
-    // two entries with the same coordinate (e.g. 1.12.2 text2speech).
-    let (classpath, natives): (Vec<_>, Vec<_>) =
-      normal.into_iter().partition(|lib| lib.natives.is_none());
-    self.client.libraries = merge_library_lists(&classpath, &[]);
-    self
-      .client
-      .libraries
-      .extend(merge_library_lists(&natives, &[]));
+    self.client.libraries = merge_library_lists(&normal, &[]);
     let raw = main.ok_or_else(|| invalid("missing mainJar"))?;
     let main = library(&raw)?
       .and_then(|l| l.downloads)
@@ -631,57 +624,6 @@ fn order_patches(mut patches: Vec<Patch>) -> USTBLResult<Vec<Patch>> {
   Ok(result)
 }
 
-fn host_os() -> &'static str {
-  if cfg!(windows) {
-    "windows"
-  } else if cfg!(target_os = "macos") {
-    "osx"
-  } else {
-    "linux"
-  }
-}
-
-/// MultiMC has platform names such as linux-arm64 in addition to Mojang's os.arch.
-fn rule_matches(rule: &InstructionRule) -> USTBLResult<bool> {
-  if rule.features.is_some() {
-    return Err(invalid(
-      "feature rules on component libraries are unsupported",
-    ));
-  }
-  let Some(os) = &rule.os else {
-    return Ok(true);
-  };
-  let suffix = match std::env::consts::ARCH {
-    "aarch64" => "arm64",
-    "arm" => "arm32",
-    "x86" => "x86",
-    _ => "",
-  };
-  let platform = format!("{}-{suffix}", host_os());
-  if !os.name.is_empty()
-    && os.name != host_os()
-    && os.name != platform
-    && !(os.name == "macos" && host_os() == "osx")
-  {
-    return Ok(false);
-  }
-  if let Some(arch) = &os.arch {
-    let matches = match arch.as_str() {
-      "amd64" | "x86_64" => cfg!(target_arch = "x86_64"),
-      "x86" => cfg!(target_arch = "x86"),
-      "aarch64" | "arm64" => cfg!(target_arch = "aarch64"),
-      _ => arch == std::env::consts::ARCH,
-    };
-    if !matches {
-      return Ok(false);
-    }
-  }
-  if let Some(version) = &os.version {
-    return Ok(regex::Regex::new(version)?.is_match(&tauri_plugin_os::version().to_string()));
-  }
-  Ok(true)
-}
-
 fn normalize_library(
   raw: &Value,
   files: &mut dyn PackFiles,
@@ -692,16 +634,7 @@ fn normalize_library(
   if lib.name.is_empty() {
     return Err(invalid("missing library coordinate"));
   }
-  let mut allowed = lib.rules.is_empty();
-  for rule in &lib.rules {
-    if !["allow", "disallow"].contains(&rule.action.as_str()) {
-      return Err(invalid("unknown library rule action"));
-    }
-    if rule_matches(rule)? {
-      allowed = rule.action == "allow";
-    }
-  }
-  if !allowed {
+  if !allowed(&lib.rules).map_err(|e| invalid(e.0))? {
     return Ok(None);
   }
   // This imported instance is resolved for the current platform. Keep originals
@@ -769,13 +702,7 @@ fn normalize_library(
         "absolute URL overrides on native classifiers are unsupported",
       ));
     }
-    let suffix = match std::env::consts::ARCH {
-      "aarch64" => "arm64",
-      "arm" => "arm32",
-      _ => "",
-    };
-    let platform = format!("{}-{suffix}", host_os());
-    if let Some(classifier) = natives.get(&platform).cloned() {
+    if let Some(classifier) = native_platform_keys().find_map(|key| natives.get(&key).cloned()) {
       natives.insert(host_os().into(), classifier);
     }
     let Some(native) = crate::launch::helpers::misc::get_natives_string(natives) else {
