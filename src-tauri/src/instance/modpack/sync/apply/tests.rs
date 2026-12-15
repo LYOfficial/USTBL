@@ -129,7 +129,7 @@ impl UpdateEnv for FakeEnv {
     self.committing.store(true, Ordering::SeqCst);
     Ok(())
   }
-  async fn fetch(&self, param: DownloadParam) -> USTBLResult<()> {
+  async fn fetch(&self, param: DownloadParam, _: Option<Arc<DownloadCounters>>) -> USTBLResult<()> {
     let (url, dest) = (param.src.as_str(), &param.dest);
     if self.fail_url.as_deref() == Some(url) {
       return Err(crate::error::USTBLError("network".into()));
@@ -1085,6 +1085,14 @@ async fn many_archive_entries_are_applied_across_unit_boundaries() {
     .collect();
   assert!(fetching.windows(2).all(|pair| pair[0] <= pair[1]));
   assert_eq!(fetching.last(), Some(&(ARCHIVE_UNIT_FILES + 6)));
+  let applied: Vec<_> = progress
+    .iter()
+    .filter(|p| p.stage == Stage::Applying)
+    .collect();
+  assert_eq!(applied.first().unwrap().done, 0);
+  assert_eq!(applied.last().unwrap().done, ARCHIVE_UNIT_FILES + 6);
+  assert!(applied.windows(2).all(|w| w[0].done < w[1].done));
+  assert!(progress.iter().all(|p| p.speed == 0));
 }
 
 #[test]

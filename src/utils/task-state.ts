@@ -43,6 +43,9 @@ export function withGroupInfo(group: TaskGroupDesc): TaskGroupDesc {
   const finishedCount = taskDescs.filter(
     (task) => task.status === TaskDescStatusEnums.Completed
   ).length;
+  const staged =
+    isCampusInstallGroup(group.taskGroup) ||
+    isModpackUpdateGroup(group.taskGroup);
   const known = taskDescs.filter((task) => task.total > 0);
   const knownTotal = known.reduce((sum, task) => sum + task.total, 0);
   const knownCurrent = known.reduce((sum, task) => sum + task.current, 0);
@@ -62,13 +65,15 @@ export function withGroupInfo(group: TaskGroupDesc): TaskGroupDesc {
   taskDescs = taskDescs
     .map((task) => ({
       ...task,
-      progress: task.total ? (task.current * 100) / task.total : 0,
+      progress:
+        task.status === TaskDescStatusEnums.Completed
+          ? 100
+          : task.total > 0
+            ? Math.min(100, Math.max(0, (task.current * 100) / task.total))
+            : 0,
     }))
     .sort((a, b) => {
-      if (
-        isCampusInstallGroup(group.taskGroup) ||
-        isModpackUpdateGroup(group.taskGroup)
-      ) {
+      if (staged) {
         return compareCampusInstallStages(a, b);
       }
       return statusLevel(a) - statusLevel(b);
@@ -78,7 +83,14 @@ export function withGroupInfo(group: TaskGroupDesc): TaskGroupDesc {
     ...group,
     taskDescs,
     finishedCount,
-    progress: estimatedTotal ? (knownCurrent * 100) / estimatedTotal : 0,
+    // A stage may count files, bytes or just completion. Never add those units.
+    progress:
+      staged && taskDescs.length
+        ? taskDescs.reduce((sum, task) => sum + (task.progress ?? 0), 0) /
+          taskDescs.length
+        : estimatedTotal
+          ? (knownCurrent * 100) / estimatedTotal
+          : 0,
     estimatedTime,
   };
 }
@@ -91,6 +103,8 @@ function applyTaskStatus(task: TaskDesc, payload: PTaskEventPayload): TaskDesc {
         ...task,
         status: TaskDescStatusEnums.InProgress,
         total: payload.event.total,
+        speed: undefined,
+        estimatedTime: undefined,
       };
     case PTaskEventStatusEnums.Completed:
       return {
@@ -106,6 +120,7 @@ function applyTaskStatus(task: TaskDesc, payload: PTaskEventPayload): TaskDesc {
       return {
         ...task,
         current: payload.event.current,
+        total: payload.event.total ?? task.total,
         status: TaskDescStatusEnums.InProgress,
         estimatedTime: payload.event.estimatedTime,
         speed: payload.event.speed,

@@ -28,6 +28,7 @@ pub enum PEventStatus {
   InProgress {
     percent: f64,
     current: i64,
+    total: i64,
     estimated_time: Option<Duration>,
     speed: f64,
   },
@@ -113,6 +114,7 @@ impl<'a> PEvent<'a> {
     task_group: Option<&'a str>,
     percent: f64,
     current: i64,
+    total: i64,
     estimated_time: Option<Duration>,
     speed: f64,
   ) {
@@ -122,6 +124,7 @@ impl<'a> PEvent<'a> {
       event: PEventStatus::InProgress {
         percent,
         current,
+        total,
         estimated_time,
         speed,
       },
@@ -215,7 +218,7 @@ impl Sink for TauriEventSink {
     task_id: u32,
     task_group: Option<&str>,
     current: i64,
-    _total: i64,
+    total: i64,
     percentage: u32,
     estimated_time: Option<f64>,
     speed: f64,
@@ -226,6 +229,7 @@ impl Sink for TauriEventSink {
       task_group,
       percentage as f64 / 100.0,
       current,
+      total,
       estimated_time.map(Duration::from_secs_f64),
       speed,
     );

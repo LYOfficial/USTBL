@@ -113,6 +113,9 @@ fn failed(error: impl std::error::Error) -> TransportError {
 
 #[async_trait]
 pub trait PackTransport: Send + Sync {
+  fn received(&self) -> u64 {
+    0
+  }
   async fn locate(&self, version_id: i64, sha1s: &[String]) -> Result<Located, TransportError>;
   /// Write `length` bytes of the pack, starting at `start`, to `dest`.
   async fn read_range(
@@ -498,6 +501,10 @@ impl PackSession {
   pub fn stats(&self) -> &PackStats {
     &self.stats
   }
+
+  pub(super) fn received(&self) -> u64 {
+    self.transport.received()
+  }
 }
 
 /// Cut one entry out of a merged read: copy its slice of `raw` (which starts
@@ -585,11 +592,15 @@ fn decode_entry(raw: &Path, entry: &EntryLocation, dest: &Path) -> USTBLResult<(
 
 pub(super) struct AppTransport {
   app: AppHandle,
+  received: AtomicU64,
 }
 
 impl AppTransport {
   pub fn new(app: AppHandle) -> Arc<Self> {
-    Arc::new(Self { app })
+    Arc::new(Self {
+      app,
+      received: AtomicU64::new(0),
+    })
   }
 }
 
@@ -657,6 +668,9 @@ async fn locate_request(
 
 #[async_trait]
 impl PackTransport for AppTransport {
+  fn received(&self) -> u64 {
+    self.received.load(Ordering::Relaxed)
+  }
   async fn locate(&self, version_id: i64, sha1s: &[String]) -> Result<Located, TransportError> {
     // Only the campus JSON client accepts gzip; Range reads keep the shared
     // no-gzip client so their Content-Length remains meaningful.
@@ -712,6 +726,9 @@ impl PackTransport for AppTransport {
           .map_err(failed)?;
         let mut written = 0u64;
         while let Some(chunk) = response.chunk().await.map_err(failed)? {
+          self
+            .received
+            .fetch_add(chunk.len() as u64, Ordering::Relaxed);
           written += chunk.len() as u64;
           if written > length {
             break;

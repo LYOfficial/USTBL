@@ -31,6 +31,7 @@ const {
   campusInstallCardState,
   campusInstallStageKey,
   campusInstallProgressView,
+  transferStageProgress,
   visibleCampusInstalls,
   localizeCampusInstallError,
   removeCampusInstallGroups,
@@ -83,6 +84,45 @@ test("cards show verified file and byte counts only in the fetching stage", () =
     assert.equal(campusInstallProgressView({ ...progress, stage }).bytes, null);
   }
   assert.equal(campusInstallProgressView(null), null);
+});
+
+test("archive progress uses transfer bytes; unknown lengths and file operations use distinct units", () => {
+  const sample = {
+    stage: "preparing",
+    detail: "archive",
+    bytesDone: 30,
+    bytesTotal: 120,
+    speed: 10,
+    done: 0,
+    total: 0,
+  };
+  assert.equal(transferStageProgress(sample).percent, 25);
+  assert.equal(
+    transferStageProgress({ ...sample, bytesTotal: 0 }).percent,
+    null
+  );
+  assert.equal(
+    transferStageProgress({ ...sample, detail: "manifest" }).speed,
+    undefined
+  );
+  const files = {
+    ...sample,
+    detail: undefined,
+    stage: "applying",
+    done: 4,
+    total: 10,
+  };
+  assert.equal(transferStageProgress(files).percent, 40);
+  assert.equal(transferStageProgress(files).speed, undefined);
+  assert.equal(
+    transferStageProgress({ ...files, stage: "finalizing" }).percent,
+    null
+  );
+  assert.equal(
+    transferStageProgress({ ...files, stage: "fetching", bytesTotal: 0 })
+      .percent,
+    40
+  );
 });
 
 test("resume and discard records remain visible at the top even with a failed group", () => {

@@ -100,7 +100,7 @@ pub(super) async fn prepare_target(
   optional_choice: &[String],
 ) -> USTBLResult<UpdatePlan> {
   ensure_not_running(app, instance_id)?;
-  let _reporter = AppEnv::preparing(app, target);
+  let reporter = AppEnv::preparing(app, target);
   let baseline = load_baseline(target).await?;
   if recover_checked(&target.root, || ensure_not_running(app, instance_id))? != Recovery::Nothing {
     // Recovery moved the files, so any cached plan describes another state.
@@ -148,8 +148,8 @@ pub(super) async fn prepare_target(
 
   // The line answers the manifest; its version is authoritative for the plan
   // even when it is newer than what the check just saw.
-  let latest = resolve_latest_for_plan(app, target).await?;
-  let prepared = plan_prepared(app, target, &baseline, &latest, optional_choice).await?;
+  let latest = resolve_latest_for_plan(app, target, &reporter).await?;
+  let prepared = plan_prepared(app, target, &baseline, &latest, optional_choice, &reporter).await?;
   // The fingerprint is taken over the same paths the plan covers.
   let paths = plan_cache::plan_paths(&baseline, &prepared.remote);
   let diff_sources = prepared.diff_sources.clone();
@@ -184,6 +184,7 @@ pub(super) async fn plan_prepared(
   baseline: &ModpackBaseline,
   latest: &LatestVersion,
   optional_choice: &[String],
+  reporter: &AppEnv,
 ) -> USTBLResult<PlannedRun> {
   // A platform pack is previewed through byte ranges of its archive when it
   // can be; the archive itself is only downloaded when the update is confirmed.
@@ -246,6 +247,7 @@ pub(super) async fn plan_prepared(
     latest,
     optional_choice,
     ComparisonMode::Preview,
+    reporter,
   )
   .await?;
   let new_optional = resolution.new;
@@ -318,6 +320,7 @@ async fn prepare_comparison(
   latest: &LatestVersion,
   optional_choice: &[String],
   mode: ComparisonMode<'_>,
+  reporter: &AppEnv,
 ) -> USTBLResult<Comparison> {
   let mut remote = mode
     .run(resolve_remote(
@@ -326,6 +329,7 @@ async fn prepare_comparison(
       &target.root,
       &target.instance.name,
       latest,
+      Some(reporter),
     ))
     .await?;
   let resolution = optional::select(&mut remote, &target.root, baseline, optional_choice);
@@ -338,6 +342,7 @@ async fn prepare_comparison(
       finished: None,
     });
   }
+  reporter.report(Progress::preparing(Preparation::Comparing));
   let compared = mode.run(compare(&target.root, baseline, &remote)).await?;
   if !compared.both_variants.is_empty() {
     let (operation, instance_id) = match mode {
@@ -428,11 +433,12 @@ pub(super) fn cleanup_preview_leftovers(root: &Path) {
 pub(super) async fn resolve_latest_for_plan(
   app: &AppHandle,
   target: &Target,
+  reporter: &AppEnv,
 ) -> USTBLResult<LatestVersion> {
   newest_version(app, target)
     .await?
     .ok_or(InstanceError::ModpackUpdateStale)?
-    .with_archive(app, &target.root, &target.origin)
+    .with_archive(app, &target.root, &target.origin, reporter)
     .await
 }
 
@@ -541,7 +547,7 @@ pub(super) async fn plan_fresh_install(
     });
   let latest = if let Some(install_target) = install_target {
     latest_from_install_target(install_target, &target.origin)?
-      .with_archive(app, &target.root, &target.origin)
+      .with_archive(app, &target.root, &target.origin, reporter)
       .await?
   } else {
     // The listing answers first, so a line that disappeared between the
@@ -553,7 +559,7 @@ pub(super) async fn plan_fresh_install(
         return Err(InstanceError::ModpackUpdateLineGone.into());
       }
     }
-    resolve_latest_for_plan(app, target).await?
+    resolve_latest_for_plan(app, target, reporter).await?
   };
   log::info!(
     "modpack install version located: instance={} elapsed_ms={}",
@@ -574,6 +580,7 @@ pub(super) async fn plan_fresh_install(
     &target.root,
     &target.instance.name,
     &latest,
+    Some(reporter),
   )
   .await?;
   // What the player picked in the install dialog was stored with the install.
@@ -644,6 +651,7 @@ pub(super) async fn plan_fresh_install(
     Ok::<_, crate::error::USTBLError>(())
   };
   let planning = async {
+    reporter.report(Progress::preparing(Preparation::Comparing));
     let started = Instant::now();
     let compared = compare(&target.root, &baseline, &remote).await?;
     if !compared.both_variants.is_empty() {
@@ -958,8 +966,11 @@ pub(super) async fn apply_modpack_update_inner(
   reporter.progress(Stage::Preparing);
   let baseline = load_baseline(&target).await?;
   recover_checked(&target.root, || ensure_not_running(&app, &instance_id))?;
-  let latest =
-    until_install_cancelled(&instance_id, resolve_latest_for_plan(&app, &target)).await?;
+  let latest = until_install_cancelled(
+    &instance_id,
+    resolve_latest_for_plan(&app, &target, &reporter),
+  )
+  .await?;
   let Comparison {
     remote,
     resolution,
@@ -972,6 +983,7 @@ pub(super) async fn apply_modpack_update_inner(
     &latest,
     &optional_choice,
     ComparisonMode::Apply(&instance_id),
+    &reporter,
   )
   .await?;
   // The new text bytes fetched for the merge; `apply` caches them so a file

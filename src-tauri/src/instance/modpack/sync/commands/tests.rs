@@ -673,13 +673,7 @@ async fn an_install_panic_is_a_localized_failure_and_persists_as_failed() {
     version_path: root.clone(),
     ..Default::default()
   };
-  let progress = Progress {
-    stage: Stage::Locating,
-    done: 0,
-    total: 1,
-    bytes_done: 0,
-    bytes_total: 0,
-  };
+  let progress = Progress::stage(Stage::Locating, 0);
   save_campus_install_record(
     &root,
     &CampusInstallRecord {

@@ -43,11 +43,35 @@ export const campusInstallProgressView = (
         done: progress.done,
         total: progress.total,
         bytes:
-          progress.stage === "fetching"
+          progress.stage === "fetching" || progress.detail === "archive"
             ? { done: progress.bytesDone, total: progress.bytesTotal }
             : null,
       }
     : null;
+
+/** Only comparable units belong in a bar. An unknown total is not zero percent. */
+export const transferStageProgress = (progress: CampusInstallProgress) => {
+  const view = campusInstallProgressView(progress)!;
+  const bytes = view.bytes;
+  const byBytes = bytes && bytes.total > 0;
+  const byFiles =
+    (view.stage === "fetching" || progress.stage === "applying") &&
+    view.total > 0;
+  const ratio = byBytes
+    ? bytes.done / bytes.total
+    : byFiles
+      ? view.done / view.total
+      : null;
+  return {
+    ...view,
+    label:
+      progress.stage === "finalizing"
+        ? "finalizing"
+        : (progress.detail ?? view.stage),
+    percent: ratio === null ? null : Math.min(100, Math.max(0, ratio * 100)),
+    speed: bytes ? progress.speed : undefined,
+  };
+};
 
 // The backend only lists idle installs. Always show their actions at the top,
 // even when the failed task group is still visible below.

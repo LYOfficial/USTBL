@@ -76,6 +76,7 @@ pub(super) struct CampusInstallTasks<S: Sink = TauriEventSink> {
   pub(super) locating: ModpackTaskHandle<S>,
   pub(super) fetching: ModpackTaskHandle<S>,
   pub(super) applying: ModpackTaskHandle<S>,
+  last_checkpoint: Arc<Mutex<Option<(Stage, Option<Preparation>, Instant)>>>,
 }
 
 impl<S: Sink> Clone for CampusInstallTasks<S> {
@@ -88,6 +89,7 @@ impl<S: Sink> Clone for CampusInstallTasks<S> {
       locating: self.locating.clone(),
       fetching: self.fetching.clone(),
       applying: self.applying.clone(),
+      last_checkpoint: self.last_checkpoint.clone(),
     }
   }
 }
@@ -107,16 +109,16 @@ impl<S: Sink> CampusInstallTasks<S> {
     is_update: bool,
     mut make: impl FnMut(&str, i64) -> ModpackTaskHandle<S>,
   ) -> Self {
-    let preparing = make("Preparing", 1);
+    let preparing = make("Preparing", 0);
     // Updates have no waiting-client phase; this unused alias is not registered.
-    let locating = make("Locating", 1);
+    let locating = make("Locating", 0);
     let fetching = make("Fetching", 0);
     let waiting_client = if is_update {
       preparing.clone()
     } else {
-      make("WaitingClient", 1)
+      make("WaitingClient", 0)
     };
-    let applying = make("Applying", 1);
+    let applying = make("Applying", 0);
     Self {
       group,
       is_update,
@@ -125,7 +127,20 @@ impl<S: Sink> CampusInstallTasks<S> {
       locating,
       fetching,
       applying,
+      last_checkpoint: Arc::default(),
     }
+  }
+
+  // The live UI samples much more often than the resume record needs to.
+  fn checkpoint(&self, progress: Progress) -> bool {
+    let mut last = self.last_checkpoint.lock().unwrap();
+    let changed =
+      last.is_none_or(|(stage, detail, _)| (stage, detail) != (progress.stage, progress.detail));
+    if !changed && last.is_some_and(|(_, _, at)| at.elapsed().as_secs() < 2) {
+      return false;
+    }
+    *last = Some((progress.stage, progress.detail, Instant::now()));
+    true
   }
 
   pub(super) fn finish(&self, error: Option<&str>) {
@@ -226,12 +241,10 @@ impl AppEnv {
   }
 
   pub(super) fn progress(&self, stage: Stage) {
-    self.report(Progress {
-      stage,
-      done: 0,
-      total: 1,
-      bytes_done: 0,
-      bytes_total: 0,
+    self.report(if stage == Stage::Preparing {
+      Progress::preparing(Preparation::Manifest)
+    } else {
+      Progress::stage(stage, 0)
     });
   }
 }
@@ -251,8 +264,16 @@ impl UpdateEnv for AppEnv {
     })
   }
 
-  async fn fetch(&self, param: DownloadParam) -> USTBLResult<()> {
-    until_install_cancelled(&self.instance_id, download_param(&self.app, param)).await
+  async fn fetch(
+    &self,
+    param: DownloadParam,
+    counters: Option<Arc<DownloadCounters>>,
+  ) -> USTBLResult<()> {
+    until_install_cancelled(
+      &self.instance_id,
+      download_tracked(&self.app, param, counters, None),
+    )
+    .await
   }
 
   fn cancel_requested(&self) -> bool {
@@ -352,16 +373,26 @@ impl UpdateEnv for AppEnv {
   }
 
   fn report(&self, progress: Progress) {
-    if progress.done == 0 {
+    let checkpoint = self.tasks.as_ref().map_or(
+      progress.bytes_done == 0 && progress.detail != Some(Preparation::Archive),
+      |tasks| tasks.checkpoint(progress),
+    );
+    if checkpoint {
       log::info!(
-        "modpack progress: instance={} stage={:?} elapsed_ms={}",
+        "modpack progress: instance={} stage={:?} detail={:?} files={}/{} bytes={}/{} speed_bps={} elapsed_ms={}",
         self.instance_id,
         progress.stage,
+        progress.detail,
+        progress.done,
+        progress.total,
+        progress.bytes_done,
+        progress.bytes_total,
+        progress.speed,
         self.started.elapsed().as_millis()
       );
     }
     if let Some(tasks) = &self.tasks {
-      if !tasks.is_update {
+      if !tasks.is_update && checkpoint {
         if let Ok(instance) = current_instance(&self.app, &self.instance_id) {
           if let Some(mut record) = load_campus_install_record(&instance.version_path) {
             record.progress = Some(progress);
@@ -388,13 +419,13 @@ impl UpdateEnv for AppEnv {
           CampusInstallTasks::complete(previous);
         }
       }
-      if progress.stage == Stage::Fetching {
+      if progress.stage == Stage::Fetching || progress.detail == Some(Preparation::Archive) {
         let mut current = current.write().unwrap();
         current.set_total(progress.bytes_total as i64);
         if current.status().is_waiting() {
           current.mark_started();
         }
-        current.set_current(progress.bytes_done as i64);
+        current.set_current(progress.bytes_done as i64, progress.speed);
       } else {
         if progress.stage != Stage::Finalizing && progress.total > 0 {
           current.write().unwrap().set_total(progress.total as i64);
@@ -403,7 +434,10 @@ impl UpdateEnv for AppEnv {
           CampusInstallTasks::start(current);
         }
         if progress.stage != Stage::Finalizing && progress.total > 0 {
-          current.write().unwrap().set_current(progress.done as i64);
+          current
+            .write()
+            .unwrap()
+            .set_current(progress.done as i64, 0);
         }
       }
     }

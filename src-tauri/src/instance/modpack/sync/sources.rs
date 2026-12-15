@@ -4,6 +4,7 @@
 //! the campus platform publishes a manifest whose files are either remote or
 //! stored in the platform's packs.
 
+use super::apply::{Preparation, Progress, UpdateEnv};
 use super::diff::{FileKey, DISABLED_SUFFIX};
 use super::optional::OptionalFile;
 use super::packs::{AppTransport, PackSession};
@@ -173,7 +174,7 @@ pub async fn campus_base_remote(
     label: version.version_number.clone(),
     payload: Some(Payload::Campus(Box::new(version))),
   };
-  resolve_remote(app, origin, root, name, &latest).await
+  resolve_remote(app, origin, root, name, &latest, None).await
 }
 
 /// The newest version of the followed line, or `None` when there is nothing
@@ -220,6 +221,7 @@ pub(super) async fn resolve_remote(
   root: &Path,
   instance_name: &str,
   latest: &LatestVersion,
+  reporter: Option<&dyn UpdateEnv>,
 ) -> USTBLResult<RemoteModpack> {
   let dir = remote_dir(root);
   super::ensure_path(root, &dir)?;
@@ -265,7 +267,7 @@ pub(super) async fn resolve_remote(
         .map_err(|e| USTBLError(e.to_string()))?;
         let download_started = std::time::Instant::now();
         if !cached {
-          download_archive(app, url, &path, sha1, root).await?;
+          download_archive(app, url, &path, sha1, root, reporter).await?;
         }
         log::info!(
           "modpack archive ready: cached={cached} elapsed_ms={}",

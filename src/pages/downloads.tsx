@@ -34,14 +34,15 @@ import {
   campusInstallCardState,
   campusInstallGroupInstanceId,
   campusInstallGroupLabel,
-  campusInstallProgressView,
   campusInstallStageKey,
   campusInstallTaskIndeterminate,
   canDiscardRunningInstall,
   isCampusInstallGroup,
   localizeCampusInstallError,
+  transferStageProgress,
 } from "@/features/campus-install/campus-install-task";
 import { useDiscardCampusInstall } from "@/features/campus-install/discard-campus-install";
+import { TransferProgressText } from "@/features/campus-install/transfer-progress";
 import { UnfinishedInstalls } from "@/features/campus-install/unfinished-installs";
 import { UnfinishedPublishes } from "@/features/modpack-publish/unfinished-publishes";
 import {
@@ -74,7 +75,6 @@ export const DownloadTasksPage = () => {
     tasks,
     installProgress,
     updateResults,
-    unfinishedInstalls,
     handleScheduleProgressiveTaskGroup,
     handleCancelProgressiveTaskGroup,
     handleStopProgressiveTaskGroup,
@@ -133,12 +133,14 @@ export const DownloadTasksPage = () => {
 
   const showTaskProgressInfo = (task: TaskDesc) => {
     let text = [];
-    if (task.total) {
+    if (task.total > 0) {
       text.push(
         `${formatByteSize(task.current)} / ${formatByteSize(task.total)}`
       );
+    } else if (task.current > 0) {
+      text.push(formatByteSize(task.current));
     }
-    if (task.speed) {
+    if (task.speed !== undefined && (task.speed > 0 || task.current > 0)) {
       text.push(`${formatByteSize(task.speed)}/s`);
     }
     return text.join(" - ");
@@ -174,22 +176,6 @@ export const DownloadTasksPage = () => {
           reason ||
           t("DownloadTasksPage.label.error");
 
-  const showInstallProgress = (group: string) => {
-    const progress = campusInstallProgressView(
-      installProgress[group] ??
-        unfinishedInstalls.find((job) => job.group === group)?.progress
-    );
-    if (!progress) return null;
-    return (
-      <Text fontSize="xs" className="secondary-text">
-        {t(`DownloadTasksPage.installStage.${progress.stage}`)}
-        {progress.total > 0 && ` · ${progress.done} / ${progress.total}`}
-        {progress.bytes &&
-          ` · ${formatByteSize(progress.bytes.done)} / ${formatByteSize(progress.bytes.total)}`}
-      </Text>
-    );
-  };
-
   const localizeTaskTitle = (group: TaskGroupDesc, task: TaskDesc) => {
     const { name } = parseTaskGroup(group.taskGroup);
     if (name !== "modpack-install" && name !== "modpack-update")
@@ -206,6 +192,19 @@ export const DownloadTasksPage = () => {
   const taskInstanceId = (taskGroup: string) =>
     installProgress[taskGroup]?.instanceId ??
     campusInstallGroupInstanceId(taskGroup, knownInstanceIds);
+
+  const visibleGroups = taskGroupList.map(([group, expanded]) => {
+    const active =
+      group.status === GTaskEventStatusEnums.Started
+        ? installProgress[group.taskGroup]
+        : undefined;
+    return {
+      group,
+      expanded,
+      active,
+      stage: active && transferStageProgress(active),
+    };
+  });
 
   return (
     <Section
@@ -244,7 +243,7 @@ export const DownloadTasksPage = () => {
         <UnfinishedPublishes />
         <UnfinishedInstalls />
         {taskGroupList.length === 0 && <Empty withIcon={false} size="sm" />}
-        {taskGroupList.map(([group, expanded]) => (
+        {visibleGroups.map(({ group, expanded, active, stage }) => (
           <OptionItemGroup
             key={group.taskGroup}
             items={[
@@ -458,91 +457,109 @@ export const DownloadTasksPage = () => {
                 {group.status !== GTaskEventStatusEnums.Completed && (
                   <Progress
                     size="xs"
-                    value={group.progress}
+                    value={
+                      !expanded && stage ? (stage.percent ?? 0) : group.progress
+                    }
                     colorScheme={primaryColor}
                     // Every task in flight has no total (e.g. the platform
                     // stage of a publish): the bar is indeterminate instead
                     // of stalled mid-way by the estimated total.
                     isIndeterminate={
-                      group.taskDescs.some(
-                        (t) => t.status === TaskDescStatusEnums.InProgress
-                      ) &&
-                      group.taskDescs
-                        .filter(
-                          (t) => t.status === TaskDescStatusEnums.InProgress
-                        )
-                        .every((t) => !t.total)
+                      !expanded && stage
+                        ? stage.percent === null
+                        : group.taskDescs.some(
+                            (t) => t.status === TaskDescStatusEnums.InProgress
+                          ) &&
+                          group.taskDescs
+                            .filter(
+                              (t) => t.status === TaskDescStatusEnums.InProgress
+                            )
+                            .every((t) => !t.total)
                     }
                     borderRadius="sm"
                     mb={1}
                   />
                 )}
-                {isModpackTransferGroup(group.taskGroup) &&
-                  showInstallProgress(group.taskGroup)}
+                {!expanded && active && (
+                  <TransferProgressText progress={active} />
+                )}
               </VStack>,
 
               ...(expanded
-                ? group.taskDescs.map((task) => (
-                    <OptionItem
-                      key={`${task.taskId}-detail`}
-                      title={localizeTaskTitle(group, task)}
-                      description={
-                        (task.status === TaskDescStatusEnums.InProgress ||
-                          (isModpackTransferGroup(group.taskGroup) &&
-                            task.status === TaskDescStatusEnums.Failed)) &&
-                        (!isModpackTransferGroup(group.taskGroup) ||
-                          task.payload.filename === "Fetching") && (
-                          <Text
-                            fontSize="xs"
-                            className="secondary-text"
-                            mt={0.5}
-                          >
-                            {showTaskProgressInfo(task)}
-                          </Text>
-                        )
-                      }
-                    >
-                      {task.status !== TaskDescStatusEnums.Completed &&
-                        task.status !== TaskDescStatusEnums.Failed && (
-                          <Progress
-                            w={36}
-                            size="xs"
-                            value={task.progress}
-                            colorScheme={primaryColor}
-                            // In progress without a total (e.g. the platform
-                            // stage of a publish) is indeterminate too.
-                            isIndeterminate={
-                              isModpackTransferGroup(group.taskGroup)
-                                ? campusInstallTaskIndeterminate(task)
-                                : task.status === TaskDescStatusEnums.Waiting ||
-                                  (task.status ===
-                                    TaskDescStatusEnums.InProgress &&
-                                    !task.total)
-                            }
-                            borderRadius="sm"
-                          />
+                ? group.taskDescs.map((task) => {
+                    const current =
+                      stage &&
+                      stage.stage ===
+                        campusInstallStageKey(task.payload.filename)
+                        ? stage
+                        : undefined;
+                    return (
+                      <OptionItem
+                        key={`${task.taskId}-detail`}
+                        title={localizeTaskTitle(group, task)}
+                        description={
+                          current && active ? (
+                            <TransferProgressText progress={active} compact />
+                          ) : (
+                            task.status === TaskDescStatusEnums.InProgress &&
+                            !isModpackTransferGroup(group.taskGroup) && (
+                              <Text
+                                fontSize="xs"
+                                className="secondary-text"
+                                mt={0.5}
+                              >
+                                {showTaskProgressInfo(task)}
+                              </Text>
+                            )
+                          )
+                        }
+                      >
+                        {task.status !== TaskDescStatusEnums.Completed &&
+                          task.status !== TaskDescStatusEnums.Failed && (
+                            <Progress
+                              w={36}
+                              size="xs"
+                              aria-label={localizeTaskTitle(group, task)}
+                              value={current?.percent ?? task.progress}
+                              colorScheme={primaryColor}
+                              // In progress without a total (e.g. the platform
+                              // stage of a publish) is indeterminate too.
+                              isIndeterminate={
+                                current
+                                  ? current.percent === null
+                                  : isModpackTransferGroup(group.taskGroup)
+                                    ? campusInstallTaskIndeterminate(task)
+                                    : task.status ===
+                                        TaskDescStatusEnums.Waiting ||
+                                      (task.status ===
+                                        TaskDescStatusEnums.InProgress &&
+                                        !task.total)
+                              }
+                              borderRadius="sm"
+                            />
+                          )}
+                        {task.status === TaskDescStatusEnums.Failed && (
+                          <Tooltip label={localizeReason(group, task.reason)}>
+                            <Text color="red.600" fontSize="xs">
+                              {localizeReason(group, task.reason)}
+                            </Text>
+                          </Tooltip>
                         )}
-                      {task.status === TaskDescStatusEnums.Failed && (
-                        <Tooltip label={localizeReason(group, task.reason)}>
-                          <Text color="red.600" fontSize="xs">
-                            {localizeReason(group, task.reason)}
-                          </Text>
-                        </Tooltip>
-                      )}
-                      {task.status === TaskDescStatusEnums.Completed &&
-                        destOf(task.payload) && (
-                          <CommonIconButton
-                            icon="revealFile"
-                            size="xs"
-                            fontSize="sm"
-                            h={21}
-                            onClick={() =>
-                              revealItemInDir(destOf(task.payload) ?? "")
-                            }
-                          />
-                        )}
-                    </OptionItem>
-                  ))
+                        {task.status === TaskDescStatusEnums.Completed &&
+                          destOf(task.payload) && (
+                            <CommonIconButton
+                              icon="revealFile"
+                              size="xs"
+                              fontSize="sm"
+                              h={21}
+                              onClick={() =>
+                                revealItemInDir(destOf(task.payload) ?? "")
+                              }
+                            />
+                          )}
+                      </OptionItem>
+                    );
+                  })
                 : []),
             ]}
             maxFirstVisibleItems={6}

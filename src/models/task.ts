@@ -93,6 +93,7 @@ export interface Duration {
 
 export interface InProgressPTaskEventStatus {
   status: PTaskEventStatusEnums.InProgress;
+  total?: number;
   percent: number;
   current: number;
   estimatedTime: Duration; // estimated time remaining

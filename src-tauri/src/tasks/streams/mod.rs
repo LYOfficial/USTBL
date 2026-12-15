@@ -13,7 +13,8 @@ use std::task::{Context, Poll};
 use unit::Unit;
 
 pub use desc::{GDesc, PDesc};
-pub use handle::PHandle;
+pub(crate) use handle::Transfer;
+pub use handle::{DownloadCounters, PHandle};
 use reporter::*;
 
 #[pin_project]
@@ -67,13 +68,17 @@ where
 
     let p = self.project();
 
-    p.stream.poll_next(cx).map(|opt| {
-      let mut h = p.handle.write().unwrap();
-      if let Some(item) = &opt {
-        h.report_progress(cx, item.unit_size());
+    let next = p.stream.poll_next(cx);
+    let mut h = p.handle.write().unwrap();
+    if h.status().is_in_progress() {
+      match &next {
+        Poll::Ready(Some(item)) => h.report_progress(cx, item.unit_size()),
+        // Keep the timer armed even when the server stops sending bytes.
+        Poll::Pending => h.report_progress(cx, 0),
+        Poll::Ready(None) => {}
       }
-      opt
-    })
+    }
+    next
   }
 }
 
