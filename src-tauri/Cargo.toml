@@ -1,6 +1,6 @@
 [package]
 name = "USTBL"
-version = "0.5.5"
+version = "0.5.6"
 description = "A Minecraft launcher for USTB Servers"
 authors = ["USTBL Team"]
 license = "GNU General Public License v3.0 (with additional terms)"
@@ -10,7 +10,7 @@ rust-version = "1.91.0"
 
 [lib]
 name = "app_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [build-dependencies]
 dotenvy = "0.15.7"
