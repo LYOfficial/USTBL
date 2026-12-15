@@ -9,7 +9,7 @@ use crate::instance::models::misc::{Instance, InstanceError, InstanceSubdirType,
 use crate::launch::helpers::file_validator::convert_library_name_to_path;
 use crate::launch::helpers::jre_selector::select_java_runtime;
 use crate::launcher_config::models::JavaInfo;
-use crate::resource::helpers::misc::{convert_url_to_target_source, get_download_api};
+use crate::resource::helpers::misc::{download_with_source_fallbacks, get_download_api};
 use crate::resource::models::{OptiFineResourceInfo, ResourceType, SourceType};
 use crate::tasks::commands::schedule_progressive_task_group;
 use crate::tasks::download::DownloadParam;
@@ -182,12 +182,9 @@ pub async fn download_optifine_libraries(
     let lw_rel = convert_library_name_to_path(&lw_coord, None)?;
     let lw_dest = lib_dir.join(&lw_rel);
 
-    let base = get_download_api(priority[0], ResourceType::Libraries)?;
-    let src = convert_url_to_target_source(
-      &base.join(&lw_rel)?,
-      &[ResourceType::Libraries],
-      &priority[0],
-    )?;
+    let base = get_download_api(SourceType::Official, ResourceType::Libraries)?;
+    let (src, transfer_options) =
+      download_with_source_fallbacks(&base.join(&lw_rel)?, &[ResourceType::Libraries], priority)?;
 
     task_params.push(PTaskParam::Download(DownloadParam {
       src,
@@ -195,7 +192,7 @@ pub async fn download_optifine_libraries(
       filename: None,
       sha1: None,
       custom_headers: None,
-      transfer_options: Default::default(),
+      transfer_options,
     }));
   }
 

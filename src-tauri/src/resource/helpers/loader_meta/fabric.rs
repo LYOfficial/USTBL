@@ -1,4 +1,4 @@
-use crate::error::{USTBLError, USTBLResult};
+use crate::error::USTBLResult;
 use crate::mod_loader::ModLoaderType;
 use crate::resource::helpers::misc::get_download_api;
 use crate::resource::models::{ModLoaderResourceInfo, ResourceError, ResourceType, SourceType};
@@ -26,39 +26,32 @@ struct FabricLoaderInfo {
 
 pub async fn get_fabric_meta_by_game_version(
   app: &AppHandle,
-  priority_list: &[SourceType],
+  source: SourceType,
   game_version: &str,
 ) -> USTBLResult<Vec<ModLoaderResourceInfo>> {
   let client = app.state::<reqwest::Client>();
-  for source_type in priority_list.iter() {
-    let url = get_download_api(*source_type, ResourceType::FabricMeta)?
-      .join("v2/versions/loader/")?
-      .join(game_version)?;
-    match client.get(url).send().await {
-      Ok(response) => {
-        if response.status().is_success() {
-          if let Ok(manifest) = response.json::<Vec<FabricMetaItem>>().await {
-            return Ok(
-              manifest
-                .into_iter()
-                .map(|info| ModLoaderResourceInfo {
-                  loader_type: ModLoaderType::Fabric,
-                  version: info.loader.version,
-                  description: String::new(),
-                  stable: info.loader.stable,
-                  branch: None,
-                })
-                .collect(),
-            );
-          } else {
-            return Err(ResourceError::ParseError.into());
-          }
-        } else {
-          continue;
-        }
-      }
-      Err(_) => continue,
-    }
-  }
-  Err(USTBLError(String::new()))
+  let url = get_download_api(source, ResourceType::FabricMeta)?
+    .join("v2/versions/loader/")?
+    .join(game_version)?;
+  let manifest = client
+    .get(url)
+    .send()
+    .await
+    .and_then(|r| r.error_for_status())
+    .map_err(|_| ResourceError::NetworkError)?
+    .json::<Vec<FabricMetaItem>>()
+    .await
+    .map_err(|_| ResourceError::ParseError)?;
+  Ok(
+    manifest
+      .into_iter()
+      .map(|info| ModLoaderResourceInfo {
+        loader_type: ModLoaderType::Fabric,
+        version: info.loader.version,
+        description: String::new(),
+        stable: info.loader.stable,
+        branch: None,
+      })
+      .collect(),
+  )
 }

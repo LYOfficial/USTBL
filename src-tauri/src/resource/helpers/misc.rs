@@ -40,7 +40,7 @@ pub fn get_download_api(source: SourceType, resource_type: ResourceType) -> USTB
       ResourceType::ForgeMavenNew => Ok(Url::parse("https://maven.minecraftforge.net")?),
       ResourceType::ForgeInstall => Ok(Url::parse("https://maven.minecraftforge.net/net/minecraftforge/forge/")?),
       ResourceType::Cleanroom => Ok(Url::parse("https://hmcl.glavo.site/metadata/cleanroom/")?),
-      ResourceType::ForgeMeta => Err(ResourceError::NoDownloadApi.into()), // https://github.com/HMCL-dev/HMCL/pull/3259/files
+      ResourceType::ForgeMeta => Ok(Url::parse("https://files.minecraftforge.net/net/minecraftforge/forge/maven-metadata.json")?),
       ResourceType::Liteloader => Ok(Url::parse("https://dl.liteloader.com/versions/versions.json")?),
       ResourceType::OptiFine => Err(ResourceError::NoDownloadApi.into()), // 
       ResourceType::AuthlibInjector => Ok(Url::parse("https://authlib-injector.yushi.moe/")?),

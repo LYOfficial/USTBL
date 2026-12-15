@@ -1,12 +1,9 @@
-use reqwest::redirect::Policy;
-use reqwest::{Client, Error};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
-use tauri_plugin_http::reqwest;
 use url::Url;
 use zip::ZipArchive;
 
@@ -24,33 +21,6 @@ use crate::tasks::commands::schedule_progressive_task_group;
 use crate::tasks::download::DownloadParam;
 use crate::tasks::PTaskParam;
 
-async fn fetch_bmcl_forge_installer_url(
-  root: Url,
-  game_version: &str,
-  loader_ver: &str,
-  branch: Option<&str>,
-) -> Result<String, Error> {
-  let client = Client::builder()
-    .no_gzip()
-    .redirect(Policy::limited(5))
-    .build()?;
-
-  let response = client
-    .get(root)
-    .query(&[
-      ("mcversion", game_version),
-      ("version", loader_ver),
-      ("branch", branch.unwrap_or("")),
-      ("category", "installer"),
-      ("format", "jar"),
-    ])
-    .send()
-    .await?;
-
-  let final_url = response.url().to_string();
-  Ok(final_url)
-}
-
 pub async fn install_forge_loader(
   priority: &[SourceType],
   game_version: &str,
@@ -58,41 +28,29 @@ pub async fn install_forge_loader(
   lib_dir: PathBuf,
   task_params: &mut Vec<PTaskParam>,
 ) -> USTBLResult<()> {
-  let loader_ver = &loader.version;
-
-  let root = get_download_api(priority[0], ResourceType::ForgeInstall)?;
-
-  let installer_url = match priority.first().unwrap_or(&SourceType::Official) {
-    SourceType::Official => {
-      let full_ver = vec![
-        game_version,
-        loader_ver,
-        loader.branch.as_ref().unwrap_or(&"".to_string()),
-      ]
-      .into_iter()
-      .filter(|s| !s.is_empty())
-      .collect::<Vec<_>>()
-      .join("-");
-
-      root.join(&format!("{full_ver}/forge-{full_ver}-installer.jar"))?
-    }
-    SourceType::BMCLAPIMirror => Url::parse(
-      &fetch_bmcl_forge_installer_url(root, game_version, loader_ver, loader.branch.as_deref())
-        .await?,
-    )?,
-  };
-
-  let installer_coord = format!("net.minecraftforge:forge:{}-installer", loader.version);
-  let installer_rel = convert_library_name_to_path(&installer_coord, None)?;
-  let installer_path = lib_dir.join(&installer_rel);
+  // Both hosts expose the Maven path. Let the download task follow redirects
+  // so that a missing mirror entry cannot abort planning before fallback.
+  let full_ver = [
+    game_version,
+    &loader.version,
+    loader.branch.as_deref().unwrap_or_default(),
+  ]
+  .into_iter()
+  .filter(|s| !s.is_empty())
+  .collect::<Vec<_>>()
+  .join("-");
+  let url = get_download_api(SourceType::Official, ResourceType::ForgeInstall)?
+    .join(&format!("{full_ver}/forge-{full_ver}-installer.jar"))?;
+  let (installer_url, transfer_options) =
+    download_with_source_fallbacks(&url, &[ResourceType::ForgeMavenNew], priority)?;
 
   task_params.push(PTaskParam::Download(DownloadParam {
     src: installer_url,
-    dest: installer_path.clone(),
+    dest: forge_installer_path(&lib_dir, &loader.version)?,
     filename: None,
     sha1: None,
     custom_headers: None,
-    transfer_options: Default::default(),
+    transfer_options,
   }));
 
   Ok(())
@@ -112,9 +70,7 @@ fn forge_installer_path(lib_dir: &Path, loader_version: &str) -> USTBLResult<Pat
   Ok(lib_dir.join(convert_library_name_to_path(&coord, None)?))
 }
 
-/// Whether `download_forge_libraries` still has to fetch the installer. That path
-/// resolves the installer URL over the network, so a caller that holds
-/// LOADER_LIFECYCLE checks this and runs the download after releasing the lock.
+/// Whether `download_forge_libraries` still has to schedule the installer.
 pub fn forge_installer_missing(app: &AppHandle, instance: &Instance) -> bool {
   let Some(lib_dir) = get_instance_subdir_paths(app, instance, &[&InstanceSubdirType::Libraries])
     .and_then(|dirs| dirs.into_iter().next())
@@ -617,6 +573,40 @@ mod tests {
       library_sha1(&library("0123456789abcdef")),
       Some("0123456789abcdef".into())
     );
+  }
+
+  #[tokio::test]
+  async fn installer_has_both_sources_without_network_during_planning() {
+    use SourceType::{BMCLAPIMirror, Official};
+    let loader = ModLoader {
+      version: "10.13.4.1614".into(),
+      branch: Some("1.7.10".into()),
+      ..Default::default()
+    };
+    for order in [[Official, BMCLAPIMirror], [BMCLAPIMirror, Official]] {
+      let mut tasks = vec![];
+      install_forge_loader(&order, "1.7.10", &loader, PathBuf::new(), &mut tasks)
+        .await
+        .unwrap();
+      let PTaskParam::Download(task) = &tasks[0] else {
+        panic!()
+      };
+      assert_eq!(task.transfer_options.fallback_sources.len(), 1);
+      for (url, source) in [
+        (&task.src, order[0]),
+        (&task.transfer_options.fallback_sources[0], order[1]),
+      ] {
+        assert_eq!(
+          url.host_str(),
+          get_download_api(source, ResourceType::ForgeMavenNew)
+            .unwrap()
+            .host_str()
+        );
+        assert!(url
+          .path()
+          .ends_with("/1.7.10-10.13.4.1614-1.7.10/forge-1.7.10-10.13.4.1614-1.7.10-installer.jar"));
+      }
+    }
   }
 
   #[test]

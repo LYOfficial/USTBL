@@ -3,7 +3,7 @@ use crate::instance::helpers::modpack::curseforge::CurseForgeManifest;
 use crate::instance::helpers::modpack::modrinth::ModrinthManifest;
 use crate::instance::helpers::modpack::multimc::MultiMcManifest;
 use crate::instance::models::misc::{InstanceError, ModLoader, ModLoaderType};
-use crate::resource::commands::fetch_mod_loader_version_list;
+use crate::resource::commands::loader_versions;
 use crate::resource::models::OtherResourceSource;
 use crate::tasks::download::DownloadParam;
 use async_trait::async_trait;
@@ -121,12 +121,15 @@ fn get_parsers() -> Vec<Parser> {
 
 impl ModLoader {
   pub async fn with_branch(&self, app: &AppHandle, mc_version: String) -> USTBLResult<Self> {
-    let version_list =
-      fetch_mod_loader_version_list(app.clone(), mc_version, self.loader_type).await?;
     let canonical = super::baseline::canonical_loader_version(self.loader_type, &self.version);
-    if let Some(version) = version_list
-      .iter()
-      .find(|v| v.version == canonical || v.version == self.version)
+    if let Some(version) = loader_versions(
+      app,
+      &mc_version,
+      self.loader_type,
+      Some((&canonical, &self.version)),
+    )
+    .await?
+    .first()
     {
       return Ok(Self {
         version: version.version.clone(),
