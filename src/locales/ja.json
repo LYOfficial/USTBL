@@ -572,14 +572,14 @@
       "title": "ソース",
       "settings": {
         "strategy": {
-          "title": "ダウンロードソースポリシー選択",
+          "title": "ゲームとローダーのダウンロード元",
           "auto": "スマート選択",
           "official": "公式ソース優先",
           "mirror": "ミラーソース優先"
         },
         "resourceStrategy": {
-          "title": "リソースのダウンロードソースポリシー",
-          "description": "Mod・シェーダー・リソースパックなどの Modrinth / CurseForge リソースのメタデータとファイルの取得方法。MCIM ミラーで高速化できます",
+          "title": "Modrinth と CurseForge のリソース取得元",
+          "description": "Mod や Mod パックの依存ファイルなどに適用します。CurseForge API キーがない場合は MCIM で一括検索し、見つからないファイルを選択した順序で個別に検索します。",
           "auto": "スマート選択",
           "official": "公式ソース優先",
           "mirror": "ミラーソース優先（MCIM）"
@@ -880,6 +880,7 @@
     }
   },
   "FileError": {
+    "CURSEFORGE_FILE_UNAVAILABLE": "CurseForge の依存ファイルの情報を取得できません（プロジェクト ID/ファイル ID：{{file}}）。{{detail}}",
     "FILE_BLOCKED_BY_ANTIVIRUS": "ファイル {{file}} がウイルス対策ソフトにブロックされました。Windows セキュリティでこのファイルを許可するか、ゲームのフォルダーを除外に追加してから、もう一度お試しください。",
     "FILE_MISSING": "ファイル {{file}} が見つかりません。削除または移動されたか、ウイルス対策ソフトに隔離された可能性があります。確認してからもう一度お試しください。",
     "FILE_INACCESSIBLE": "ファイル {{file}} にアクセスできません。ゲームまたは他のプログラムが使用中か、権限がない可能性があります。関連するプログラムを閉じてからもう一度お試しください。",

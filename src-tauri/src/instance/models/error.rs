@@ -28,6 +28,7 @@ pub enum InstanceError {
   InstallProfileParseError,
   ModLoaderVersionParseError,
   ModpackManifestParseError,
+  CurseforgeFileUnavailable,
   NetworkError,
   UnsupportedModLoader,
   NotSupportChangeModLoader,

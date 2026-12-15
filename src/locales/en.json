@@ -572,14 +572,14 @@
       "title": "Source",
       "settings": {
         "strategy": {
-          "title": "Download Source Selection Strategy",
+          "title": "Game and loader download source",
           "auto": "Auto Select",
           "official": "Prioritize Official Source",
           "mirror": "Prioritize Mirror Source"
         },
         "resourceStrategy": {
-          "title": "Resource Download Source Selection Strategy",
-          "description": "How Modrinth / CurseForge metadata and files are fetched for mods, shader packs and resource packs; the MCIM mirror can be used for acceleration",
+          "title": "Modrinth and CurseForge resource source",
+          "description": "Applies to mods, modpack dependencies and other resources. Without a CurseForge API key, batch queries use MCIM. Missing files are looked up individually in the selected order.",
           "auto": "Auto Select",
           "official": "Prioritize Official Source",
           "mirror": "Prioritize Mirror Source (MCIM)"
@@ -880,6 +880,7 @@
     }
   },
   "FileError": {
+    "CURSEFORGE_FILE_UNAVAILABLE": "Could not retrieve CurseForge dependency metadata (project ID/file ID: {{file}}). {{detail}}",
     "FILE_BLOCKED_BY_ANTIVIRUS": "File {{file}} was blocked by antivirus software. Allow the file in Windows Security, or add the game directory to the exclusions, then try again.",
     "FILE_MISSING": "Cannot find file {{file}}. It may have been deleted, moved, or quarantined by antivirus software. Check and try again.",
     "FILE_INACCESSIBLE": "Cannot access file {{file}}. It may be in use by the game or another program, or you may lack permission. Close the related programs and try again.",

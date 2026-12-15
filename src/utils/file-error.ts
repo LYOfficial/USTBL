@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 
 export const FILE_ERROR_CODES = [
+  "CURSEFORGE_FILE_UNAVAILABLE",
   "FILE_BLOCKED_BY_ANTIVIRUS",
   "FILE_MISSING",
   "FILE_INACCESSIBLE",

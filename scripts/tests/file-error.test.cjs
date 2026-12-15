@@ -73,6 +73,21 @@ test("a file error text is read back with its code, file and detail", () => {
   );
 });
 
+test("CurseForge lookup failures keep both IDs and source status on install and update", () => {
+  const text = wire(
+    "CURSEFORGE_FILE_UNAVAILABLE",
+    "1617673/9712478",
+    "MCIM: HTTP 404, CurseForge: HTTP 503"
+  );
+  for (const lang of locales) {
+    for (const localize of [campus.localizeCampusInstallError, update.localizeModpackUpdateError]) {
+      const message = localize(translator(lang), text);
+      assert.match(message, /1617673\/9712478/);
+      assert.match(message, /MCIM: HTTP 404, CurseForge: HTTP 503/);
+    }
+  }
+});
+
 test("plain strings and unknown codes are not file errors", () => {
   for (const text of [
     "",

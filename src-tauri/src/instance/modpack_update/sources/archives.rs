@@ -604,7 +604,7 @@ where
         disabled: false,
         once: false,
       }),
-      _ => hashless.push((path, download.param)),
+      _ => hashless.push((path, download.param, download.size)),
     }
   }
   if hashless.is_empty() {
@@ -616,9 +616,9 @@ where
   );
   let fetch = &fetch;
   let fetched: Vec<RemoteFile> = futures::stream::iter(hashless)
-    .map(|(path, param)| async move {
+    .map(|(path, param, size)| async move {
       let cached = hashless_cache_path(root, param.src.as_str(), &path);
-      fetch_hashless(root, &cached, param, fetch)
+      fetch_hashless(root, &cached, param, size, fetch)
         .await
         .map(|key| RemoteFile {
           path,
@@ -642,6 +642,7 @@ pub(super) async fn fetch_hashless<F, Fut>(
   root: &Path,
   cached: &Path,
   mut param: DownloadParam,
+  expected_size: Option<u64>,
   fetch: &F,
 ) -> USTBLResult<FileKey>
 where
@@ -649,6 +650,10 @@ where
   Fut: std::future::Future<Output = USTBLResult<()>>,
 {
   let expected = param.sha1.as_ref().map(|sha1| sha1.to_lowercase());
+  let matches = |sha1: &str, size| {
+    expected.as_deref().is_none_or(|want| want == sha1)
+      && expected_size.is_none_or(|want| want == size)
+  };
   super::super::ensure_path(root, cached)?;
   let part = part_path(cached);
   super::super::ensure_path(root, &part)?;
@@ -658,7 +663,7 @@ where
       .map_err(|e| USTBLError(e.to_string()))
   };
   if let Ok(Ok((sha1, size))) = hash(cached.to_path_buf()).await {
-    if expected.as_ref().is_none_or(|expected| *expected == sha1) {
+    if matches(&sha1, size) {
       return Ok(FileKey { sha1, size });
     }
   }
@@ -669,7 +674,11 @@ where
     return Err(error);
   }
   let key = match hash(part.clone()).await? {
-    Ok((sha1, size)) => FileKey { sha1, size },
+    Ok((sha1, size)) if matches(&sha1, size) => FileKey { sha1, size },
+    Ok(_) => {
+      let _ = fs::remove_file(&part);
+      return Err(InstanceError::ModpackUpdateVerifyFailed.into());
+    }
     Err(error) => {
       let _ = fs::remove_file(&part);
       return Err(USTBLError(error.to_string()));

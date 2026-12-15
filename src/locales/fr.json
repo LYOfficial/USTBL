@@ -572,14 +572,14 @@
       "title": "Source",
       "settings": {
         "strategy": {
-          "title": "Stratégie de sélection de la source de téléchargement",
+          "title": "Source du jeu et des chargeurs de mods",
           "auto": "Sélection automatique",
           "official": "Priorité à la source officielle",
           "mirror": "Priorité au miroir"
         },
         "resourceStrategy": {
-          "title": "Stratégie de source pour les ressources",
-          "description": "Mode de récupération des métadonnées et des fichiers Modrinth / CurseForge (mods, shaders, packs de ressources) ; le miroir MCIM peut être utilisé pour accélérer",
+          "title": "Source des ressources Modrinth et CurseForge",
+          "description": "Pour les mods, les dépendances des modpacks et les autres ressources. Sans clé API CurseForge, les requêtes groupées passent par MCIM. Les fichiers manquants sont recherchés individuellement dans l’ordre choisi.",
           "auto": "Sélection automatique",
           "official": "Priorité à la source officielle",
           "mirror": "Priorité au miroir (MCIM)"
@@ -880,6 +880,7 @@
     }
   },
   "FileError": {
+    "CURSEFORGE_FILE_UNAVAILABLE": "Impossible de récupérer les métadonnées de la dépendance CurseForge (ID du projet/du fichier : {{file}}). {{detail}}",
     "FILE_BLOCKED_BY_ANTIVIRUS": "Le fichier {{file}} a été bloqué par l'antivirus. Autorisez-le dans Sécurité Windows, ou ajoutez le dossier du jeu aux exclusions, puis réessayez.",
     "FILE_MISSING": "Fichier {{file}} introuvable. Il a peut-être été supprimé, déplacé ou mis en quarantaine par l'antivirus. Vérifiez puis réessayez.",
     "FILE_INACCESSIBLE": "Impossible d'accéder au fichier {{file}}. Il est peut-être utilisé par le jeu ou un autre programme, ou vous n'avez pas les droits nécessaires. Fermez les programmes concernés puis réessayez.",
