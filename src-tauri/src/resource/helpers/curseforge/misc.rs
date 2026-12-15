@@ -324,6 +324,8 @@ pub struct CurseForgeFingerprintRes {
 pub struct CurseForgeFingerprintMatches {
   #[serde(default)]
   pub exact_matches: Vec<CurseForgeFingerprintMatch>,
+  pub unmatched_fingerprints: Option<Vec<u32>>,
+  pub is_cache_built: Option<bool>,
 }
 
 #[derive(Deserialize, Debug)]

@@ -32,6 +32,8 @@ import {
 import { InstanceSummary } from "@/models/instance/misc";
 import { isVustbAdmin } from "@/models/vustb";
 import { CampusModpackService } from "@/services/campus-modpack";
+import { ResourceService } from "@/services/resource";
+import { loaderTypeFromSlug } from "@/utils/instance";
 
 type CampusSelection = {
   project: CampusModpackProject;
@@ -84,17 +86,19 @@ export const CampusPlatformSection: React.FC<CampusPlatformSectionProps> = ({
     setExternalProject(null);
     if (!externalRef) return;
     let cancelled = false;
-    fetch(
-      `https://api.modrinth.com/v2/project/${encodeURIComponent(externalRef)}`
+    ResourceService.fetchRemoteResourceById(
+      OtherResourceSource.Modrinth,
+      externalRef
     )
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => {
-        if (!cancelled && data?.title)
+      .then((response) => {
+        if (!cancelled && response.status === "success") {
+          const data = response.data;
           setExternalProject({
-            title: data.title,
+            title: data.name,
             id: data.id,
             slug: data.slug,
           });
+        }
       })
       .catch(() => {});
     return () => {
@@ -112,41 +116,38 @@ export const CampusPlatformSection: React.FC<CampusPlatformSectionProps> = ({
       if (!rec.projectRef || !rec.gameVersion) return;
       setDownloadingExternal(true);
       try {
-        const query = new URLSearchParams({
-          game_versions: JSON.stringify([rec.gameVersion]),
-        });
-        if (rec.loaderType && rec.loaderType !== "vanilla")
-          query.set("loaders", JSON.stringify([rec.loaderType]));
-        let versions: any[] = [];
-        try {
-          const response = await fetch(
-            `https://api.modrinth.com/v2/project/${encodeURIComponent(rec.projectRef)}/version?${query}`
-          );
-          if (!response.ok) throw new Error(String(response.status));
-          const data = await response.json();
-          versions = Array.isArray(data) ? data : [];
-        } catch (error) {
+        const loader =
+          rec.loaderType === "legacyforge" ? "forge" : rec.loaderType;
+        const response = await ResourceService.fetchResourceVersionPacks(
+          rec.projectRef,
+          loader && loader !== "vanilla"
+            ? (loaderTypeFromSlug(loader) ?? "All")
+            : "All",
+          [rec.gameVersion],
+          OtherResourceSource.Modrinth
+        );
+        if (response.status !== "success") {
           toast({
-            title: t("General.networkError"),
-            description: String(error),
+            title: response.message,
+            description: response.details,
             status: "warning",
           });
           return;
         }
 
         // Modrinth lists the newest first; prefer a release over a beta.
-        const withPack = versions
-          .map((version) => ({
-            version,
-            file:
-              (version.files || []).find((f: any) => f.primary) ||
-              (version.files || []).find((f: any) =>
-                String(f.filename || "").endsWith(".mrpack")
-              ),
-          }))
-          .filter((item) => item.file?.url);
+        const withPack = (
+          response.data.find((pack) => pack.name === rec.gameVersion)?.items ??
+          []
+        ).filter(
+          (file) =>
+            !file.updateExcluded &&
+            file.downloadUrl &&
+            file.fileName.toLowerCase().endsWith(".mrpack") &&
+            (!loader || (file.loader?.toLowerCase() ?? "vanilla") === loader)
+        );
         const picked =
-          withPack.find((item) => item.version.version_type === "release") ||
+          withPack.find((item) => item.releaseType === "release") ||
           withPack[0];
         if (!picked) {
           toast({
@@ -159,9 +160,7 @@ export const CampusPlatformSection: React.FC<CampusPlatformSectionProps> = ({
           return;
         }
 
-        const { version, file } = picked;
-        const sha1: string = file.hashes?.sha1 || "";
-        if (!sha1) {
+        if (!picked.sha1) {
           toast({
             title: t("DownloadSpecificResourceModal.error.missingSha1"),
             status: "error",
@@ -172,21 +171,9 @@ export const CampusPlatformSection: React.FC<CampusPlatformSectionProps> = ({
           projectName: externalProject?.title || rec.projectRef,
           projectDescription: "",
           projectIconSrc: "",
-          projectId: rec.projectRef,
+          projectId: picked.resourceId,
           source: OtherResourceSource.Modrinth,
-          file: {
-            resourceId: rec.projectRef,
-            fileId: version.id,
-            name: version.name || version.id,
-            releaseType: version.version_type || "release",
-            downloads: 0,
-            fileDate: version.date_published || "",
-            downloadUrl: file.url,
-            sha1,
-            fileName: file.filename || `${version.id}.mrpack`,
-            dependencies: [],
-            loader: rec.loaderType || undefined,
-          },
+          file: picked,
           gameVersion: rec.gameVersion,
         });
       } finally {

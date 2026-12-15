@@ -2,6 +2,7 @@ pub mod misc;
 
 use crate::error::USTBLResult;
 use crate::resource::helpers::hashing::sha1_file_async;
+use crate::resource::helpers::mcim::{content_source_priority, ContentSource};
 use crate::resource::helpers::misc::{
   apply_local_resource_enhancements, apply_other_resource_enhancements,
 };
@@ -19,7 +20,7 @@ use misc::{
 };
 use std::collections::HashMap;
 use std::path::PathBuf;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use url::Url;
 
 const ALL_FILTER: &str = "All";
@@ -83,6 +84,17 @@ pub async fn fetch_resource_version_packs_modrinth(
   app: &AppHandle,
   query: &OtherResourceVersionPackQuery,
 ) -> USTBLResult<Vec<OtherResourceVersionPack>> {
+  super::source_fallback::first_available(&content_source_priority(app), |source| {
+    versions_from(app, query, source)
+  })
+  .await
+}
+
+pub(crate) async fn versions_from(
+  app: &AppHandle,
+  query: &OtherResourceVersionPackQuery,
+  source: ContentSource,
+) -> USTBLResult<Vec<OtherResourceVersionPack>> {
   let OtherResourceVersionPackQuery {
     resource_id,
     mod_loader,
@@ -111,16 +123,42 @@ pub async fn fetch_resource_version_packs_modrinth(
     }
   }
 
-  let results =
-    make_modrinth_request_with_fallbacks::<Vec<ModrinthVersionPack>, HashMap<String, String>>(
-      app,
-      OtherResourceApiEndpoint::VersionPack,
-      Some(resource_id),
-      OtherResourceRequestType::GetWithParams(&params),
-    )
-    .await?;
+  let url = misc::get_modrinth_api(
+    source,
+    OtherResourceApiEndpoint::VersionPack,
+    Some(resource_id),
+  )?
+  .ok_or(ResourceError::NoDownloadApi)?;
+  let results: Vec<ModrinthVersionPack> = misc::make_modrinth_request::<_, ()>(
+    &app.state::<crate::utils::web::ApiClient>(),
+    &url,
+    OtherResourceRequestType::GetWithParams(&params),
+  )
+  .await?;
 
-  Ok(map_modrinth_file_to_version_pack(results))
+  let mut packs = map_modrinth_file_to_version_pack(results);
+  // Some mirrors ignore query parameters. A nonempty reply for a different
+  // line must not stop fallback or supply the wrong Fabric API download.
+  packs.retain_mut(|pack| {
+    if !game_versions.is_empty()
+      && !game_versions
+        .iter()
+        .any(|v| v == ALL_FILTER || v == &pack.name)
+    {
+      return false;
+    }
+    pack.items.retain(|item| {
+      !item.file_id.is_empty()
+        && !item.download_url.is_empty()
+        && (mod_loader == ALL_FILTER
+          || item
+            .loader
+            .as_deref()
+            .is_none_or(|l| l.eq_ignore_ascii_case(mod_loader)))
+    });
+    !pack.items.is_empty()
+  });
+  Ok(packs)
 }
 
 pub async fn fetch_remote_resource_by_local_modrinth(

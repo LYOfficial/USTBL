@@ -14,6 +14,7 @@ export interface GameClientResourceInfo {
 
 export interface OtherResourceInfo {
   id?: string; // got from API
+  slug?: string;
   mcmodId?: number; //got from mod database in backend
   websiteUrl?: string;
   type: OtherResourceType;

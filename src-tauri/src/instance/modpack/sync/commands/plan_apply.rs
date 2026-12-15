@@ -431,7 +431,9 @@ pub(super) async fn resolve_latest_for_plan(
 ) -> USTBLResult<LatestVersion> {
   newest_version(app, target)
     .await?
-    .ok_or(InstanceError::ModpackUpdateStale.into())
+    .ok_or(InstanceError::ModpackUpdateStale)?
+    .with_archive(app, &target.root, &target.origin)
+    .await
 }
 
 /// The newest version of the instance's line, or the archive picked to update
@@ -538,7 +540,9 @@ pub(super) async fn plan_fresh_install(
       )
     });
   let latest = if let Some(install_target) = install_target {
-    latest_from_install_target(install_target)
+    latest_from_install_target(install_target, &target.origin)?
+      .with_archive(app, &target.root, &target.origin)
+      .await?
   } else {
     // The listing answers first, so a line that disappeared between the
     // install click and here says so before the version detail is fetched.
@@ -954,9 +958,8 @@ pub(super) async fn apply_modpack_update_inner(
   reporter.progress(Stage::Preparing);
   let baseline = load_baseline(&target).await?;
   recover_checked(&target.root, || ensure_not_running(&app, &instance_id))?;
-  let latest = until_install_cancelled(&instance_id, newest_version(&app, &target))
-    .await?
-    .ok_or(InstanceError::ModpackUpdateStale)?;
+  let latest =
+    until_install_cancelled(&instance_id, resolve_latest_for_plan(&app, &target)).await?;
   let Comparison {
     remote,
     resolution,

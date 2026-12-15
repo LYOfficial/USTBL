@@ -173,6 +173,22 @@ mod origin_tests {
   }
 
   #[test]
+  fn only_an_exact_curseforge_file_can_be_installed_without_a_list_digest() {
+    for (project, file, accepted) in [
+      ("925200", "10130060", true),
+      ("p", "10130060", false),
+      ("925200", "0", false),
+    ] {
+      let mut pack = input(OriginPlatform::CurseForge, file, "");
+      pack.project_id = project.into();
+      assert_eq!(
+        creation_origin(Some(pack), "1.21.1", ModLoaderType::Unknown).is_some(),
+        accepted
+      );
+    }
+  }
+
+  #[test]
   fn a_platform_install_uses_the_input_loader_and_needs_a_version_and_hash() {
     let platform = input(OriginPlatform::Modrinth, "version", "abc");
     let origin = creation_origin(Some(platform.clone()), "1.21.1", ModLoaderType::Unknown).unwrap();
