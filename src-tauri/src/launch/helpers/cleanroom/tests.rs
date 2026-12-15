@@ -2,7 +2,7 @@ use super::*;
 use crate::instance::helpers::client_json::{ComponentLaunchProfile, DownloadsValue};
 use crate::instance::helpers::loader::cleanroom::FOUNDATION;
 use crate::launch::helpers::file_validator::{
-  get_native_library_artifacts, get_nonnative_library_artifacts,
+  get_native_library_artifacts, get_nonnative_library_artifacts, get_nonnative_library_paths,
 };
 use crate::storage::test_support::TempDir;
 use serde_json::json;
@@ -121,6 +121,49 @@ async fn embedded_chain_is_ephemeral_and_keeps_both_voice_artifacts() {
     prepare(&instance, root, &mut client, true).await.unwrap(),
     Runtime::Direct
   );
+}
+
+#[tokio::test]
+async fn installed_cleanroom_recovers_the_platform_jar_before_validation_and_launch() {
+  let older = json!({
+    "name":"com.mojang:text2speech:1.10.3",
+    "rules":[{"action":"allow"},{"action":"disallow","os":{"name":"osx-arm64"}}],
+    "downloads":{"artifact":{"path":"speech/old.jar"}}
+  });
+  let newer = json!({
+    "name":"com.mojang:text2speech:1.11.3",
+    "rules":[{"action":"allow","os":{"name":"osx-arm64"}}],
+    "downloads":{"artifact":{"path":"speech/new.jar"}}
+  });
+  let mut client: McClientInfo = serde_json::from_value(json!({
+    "mainClass":FOUNDATION,
+    "libraries":[{"name":"com.cleanroommc:cleanroom:0.6.13-alpha"},
+      {"name":"top.outlands:foundation:0.19.11"},newer],
+    "patches":[{"id":"cleanroom","libraries":[older,newer]}]
+  }))
+  .unwrap();
+  let instance = Instance {
+    version: "1.12.2".into(),
+    ..Default::default()
+  };
+  let root = Path::new("libraries");
+  let expected = if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+    "speech/new.jar"
+  } else {
+    "speech/old.jar"
+  };
+  for _ in 0..2 {
+    assert_eq!(
+      prepare(&instance, root, &mut client, false).await.unwrap(),
+      Runtime::Direct
+    );
+    let checked = get_nonnative_library_artifacts(&client);
+    assert_eq!(checked.len(), 1);
+    assert_eq!(checked[0].path, expected);
+    let paths = get_nonnative_library_paths(&client, root).unwrap();
+    assert_eq!(paths.len(), 3);
+    assert!(paths.contains(&root.join(expected)));
+  }
 }
 
 #[tokio::test]
