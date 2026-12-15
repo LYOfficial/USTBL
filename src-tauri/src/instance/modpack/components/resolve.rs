@@ -17,7 +17,6 @@ use crate::instance::modpack::formats::manifest::ModpackManifest;
 use crate::instance::modpack::formats::multimc::{MultiMcComponent, MultiMcManifest};
 use crate::launch::helpers::file_validator::{convert_library_name_to_path, merge_library_lists};
 use crate::utils::fs::safe_relative;
-use crate::utils::web::fetch_json_with_fallbacks;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha1::{Digest, Sha1};
@@ -29,7 +28,6 @@ use url::Url;
 #[cfg(test)]
 use zip::ZipArchive;
 
-const META_BASE: &str = "https://meta.prismlauncher.org/v1/";
 const MAX_COMPONENTS: usize = 128;
 
 fn invalid(message: impl std::fmt::Display) -> USTBLError {
@@ -59,7 +57,7 @@ struct Requirement {
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Patch {
+pub(super) struct Patch {
   uid: String,
   version: String,
   #[serde(default = "one")]
@@ -98,6 +96,16 @@ fn one() -> u32 {
 }
 
 impl Patch {
+  pub(super) fn check_identity(&self, uid: &str, requested: Option<&str>) -> USTBLResult<()> {
+    self.validate()?;
+    if self.uid != uid || requested.is_some_and(|v| v != self.version) {
+      return Err(invalid(format!(
+        "component identity/version mismatch for {uid}"
+      )));
+    }
+    Ok(())
+  }
+
   fn validate(&self) -> USTBLResult<()> {
     identifier(&self.uid)?;
     identifier(&self.version)?;
@@ -193,6 +201,7 @@ impl ResolvedProfile {
     let mmc_pack: Value = serde_json::from_slice(&files.read("mmc-pack.json", 4 * 1024 * 1024)?)?;
     Self::resolve(
       client,
+      None,
       &manifest.components,
       manifest.format_version,
       manifest.base_path,
@@ -208,6 +217,7 @@ impl ResolvedProfile {
   /// exist; components without a shipped patch come from the metadata service.
   pub async fn resolve(
     client: &reqwest::Client,
+    cache: Option<&Path>,
     components: &[MultiMcComponent],
     format_version: u64,
     base: String,
@@ -216,7 +226,7 @@ impl ResolvedProfile {
     files: &mut (dyn PackFiles + Send),
   ) -> USTBLResult<Self> {
     Self::resolve_with_source(
-      Some(client),
+      Some((client, cache)),
       components,
       format_version,
       base,
@@ -248,7 +258,7 @@ impl ResolvedProfile {
   }
 
   async fn resolve_with_source(
-    client: Option<&reqwest::Client>,
+    source: Option<(&reqwest::Client, Option<&Path>)>,
     components: &[MultiMcComponent],
     format_version: u64,
     base: String,
@@ -284,22 +294,18 @@ impl ResolvedProfile {
       let patch: Patch = if files.exists(&local) {
         let raw: Value = serde_json::from_slice(&files.read(&local, 4 * 1024 * 1024)?)?;
         shipped = Some(raw.clone());
-        serde_json::from_value(raw)?
+        let patch: Patch = serde_json::from_value(raw)?;
+        patch.check_identity(uid, requested.as_deref())?;
+        patch
       } else {
-        let client = client.ok_or_else(|| invalid(format!("missing embedded patch {uid}")))?;
+        let (client, cache) =
+          source.ok_or_else(|| invalid(format!("missing embedded patch {uid}")))?;
         let version = requested
           .as_ref()
           .ok_or_else(|| invalid(format!("{uid} has no local patch or pinned version")))?;
         identifier(version)?;
-        let url = Url::parse(&format!("{META_BASE}{uid}/{version}.json"))?;
-        fetch_json_with_fallbacks(client, &[url], 3).await?
+        super::prism::fetch(client, cache, uid, version).await?
       };
-      patch.validate()?;
-      if patch.uid != *uid || requested.as_ref().is_some_and(|v| *v != patch.version) {
-        return Err(invalid(format!(
-          "component identity/version mismatch for {uid}"
-        )));
-      }
       for dep in &patch.requires {
         identifier(&dep.uid)?;
         if seen.insert(dep.uid.clone()) {

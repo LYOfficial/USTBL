@@ -211,6 +211,7 @@ async fn a_snapshot_restores_the_same_profile_as_its_archive() {
     .collect();
   let mut restored = ResolvedProfile::resolve(
     &client,
+    None,
     &components,
     1,
     String::new(),
