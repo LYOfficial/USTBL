@@ -19,7 +19,7 @@ use crate::error::{USTBLError, USTBLResult};
 use crate::file_error::AtPath;
 use crate::instance::campus_api::{campus_client, CAMPUS_API};
 use crate::instance::helpers::misc::get_instance_subdir_paths;
-use crate::instance::models::misc::{InstanceError, InstanceSubdirType};
+use crate::instance::models::misc::{InstanceError, InstanceSubdirType, ModLoaderType};
 use crate::instance::modpack::components::snapshot::load_required_snapshot;
 use crate::instance::modpack::core::baseline::{
   canonical_loader_version, hash_file, ModpackBaseline,
@@ -29,6 +29,7 @@ use crate::instance::modpack::core::rules::RemoteRule;
 use crate::instance::modpack::core::text;
 use crate::instance::modpack::sync::plan::scan_cache;
 use crate::instance::modpack::sync::sources::loader_slug;
+use crate::resource::helpers::loader_meta::cleanroom;
 use crate::utils::fs::ensure_no_reparse_point;
 use crate::utils::fs::safe_relative;
 use crate::utils::web::build_part_upload_client;
@@ -133,6 +134,21 @@ fn report(app: &AppHandle, instance_id: &str, stage: Stage, done: usize, total: 
   );
 }
 
+// A native campus line must be installable from the launcher's loader list.
+// Relauncher instances retain their outer Forge identity.
+fn publish_loader_slug(
+  game: &str,
+  loader: ModLoaderType,
+  version: &str,
+) -> USTBLResult<&'static str> {
+  if loader == ModLoaderType::Cleanroom
+    && (game != cleanroom::GAME_VERSION || !cleanroom::supported_version(version.trim()))
+  {
+    return Err(InstanceError::UnsupportedModLoader.into());
+  }
+  loader_slug(loader).ok_or_else(|| InstanceError::ModpackUpdateUnsupported.into())
+}
+
 /// The publish dialog's gate on open: a component instance whose snapshot is
 /// missing or from an older importer fails with `ModpackExportProfileMissing`.
 /// Cheap on purpose (no hashing), so it is not part of the instance summary.
@@ -142,6 +158,11 @@ pub async fn check_campus_modpack_publishable(
   instance_id: String,
 ) -> USTBLResult<()> {
   let instance = instance_of(&app, &instance_id)?;
+  publish_loader_slug(
+    &instance.version,
+    instance.mod_loader.loader_type,
+    &instance.mod_loader.version,
+  )?;
   load_required_snapshot(&instance.version_path).await?;
   Ok(())
 }
@@ -256,8 +277,11 @@ async fn fetch_campus_modpack_previous_release(
     return Err(InstanceError::ModpackUpdateUnsupported.into());
   }
   let instance = instance_of(&app, &instance_id)?;
-  let loader_type =
-    loader_slug(instance.mod_loader.loader_type).ok_or(InstanceError::ModpackUpdateUnsupported)?;
+  let loader_type = publish_loader_slug(
+    &instance.version,
+    instance.mod_loader.loader_type,
+    &instance.mod_loader.version,
+  )?;
   let response = campus_client(&app)
     .get(format!(
       "{CAMPUS_API}/projects/{project}/lines/{}/{loader_type}",
@@ -584,8 +608,11 @@ async fn prepare(
 ) -> USTBLResult<(JobRecord, usize)> {
   let instance = instance_of(app, instance_id)?;
   let root = instance.version_path.clone();
-  let loader_type =
-    loader_slug(instance.mod_loader.loader_type).ok_or(InstanceError::ModpackUpdateUnsupported)?;
+  let loader_type = publish_loader_slug(
+    &instance.version,
+    instance.mod_loader.loader_type,
+    &instance.mod_loader.version,
+  )?;
   let job_paths = paths(dir, job_id)?;
 
   // A component instance without a usable snapshot cannot be published; fail

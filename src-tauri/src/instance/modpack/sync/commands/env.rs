@@ -276,11 +276,16 @@ impl UpdateEnv for AppEnv {
   async fn switch_loader(&self, loader: &BaselineLoader) -> USTBLResult<()> {
     let loader = loader.canonical();
     let instance = current_instance(&self.app, &self.instance_id)?;
-    let needs_branch = matches!(
+    // Cleanroom has no Maven branch, but still needs the exact installer
+    // release and the asynchronous library completion step.
+    let needs_installer = matches!(
       loader.loader_type,
-      ModLoaderType::Forge | ModLoaderType::LegacyForge | ModLoaderType::NeoForge
+      ModLoaderType::Forge
+        | ModLoaderType::LegacyForge
+        | ModLoaderType::NeoForge
+        | ModLoaderType::Cleanroom
     );
-    let branch = if needs_branch {
+    let branch = if needs_installer {
       ModLoader {
         loader_type: loader.loader_type,
         version: loader.version.clone(),
@@ -309,7 +314,7 @@ impl UpdateEnv for AppEnv {
     .await?;
     self
       .loader_install_pending
-      .store(needs_branch, Ordering::SeqCst);
+      .store(needs_installer, Ordering::SeqCst);
     Ok(())
   }
 

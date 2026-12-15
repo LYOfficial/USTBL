@@ -4,6 +4,21 @@ use crate::instance::modpack::publish::outcome::tests::instance_dir;
 use crate::instance::modpack::sync::remote::{RuleKind, RuleState};
 
 #[test]
+fn native_cleanroom_publications_respect_the_installers_supported_by_the_launcher() {
+  use ModLoaderType::{Cleanroom, Forge};
+  assert_eq!(
+    publish_loader_slug("1.12.2", Cleanroom, "0.6.13-alpha").unwrap(),
+    "cleanroom"
+  );
+  assert!(publish_loader_slug("1.12.2", Cleanroom, "0.7.0-alpha").is_err());
+  assert!(publish_loader_slug("1.20.1", Cleanroom, "0.6.13-alpha").is_err());
+  assert_eq!(
+    publish_loader_slug("1.12.2", Forge, "14.23.5.2864").unwrap(),
+    "forge"
+  );
+}
+
+#[test]
 fn publish_diff_inputs_are_rejected_before_filesystem_access() {
   let sha1 = "a".repeat(40);
   assert!(!valid_publish_diff_inputs(

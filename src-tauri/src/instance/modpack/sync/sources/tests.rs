@@ -260,6 +260,43 @@ fn campus_versions_map_every_source_kind() {
 }
 
 #[test]
+fn native_cleanroom_and_relauncher_forge_follow_different_campus_lines() {
+  let mut version = campus(serde_json::json!([]));
+  version.game_version = "1.12.2".into();
+  version.loader_type = loader_slug(ModLoaderType::Cleanroom).unwrap().into();
+  version.loader_version = "0.6.13-alpha".into();
+  let remote = campus_remote(&version, &session()).unwrap();
+  assert_eq!(remote.loader.loader_type, ModLoaderType::Cleanroom);
+  assert_eq!(remote.loader.version, "0.6.13-alpha");
+  let lines = [
+    CampusLine {
+      id: 7,
+      version_number: "1.2.0".into(),
+      game_version: version.game_version.clone(),
+      loader_type: "cleanroom".into(),
+    },
+    CampusLine {
+      id: 6,
+      version_number: "1.1.0".into(),
+      game_version: version.game_version.clone(),
+      loader_type: "forge".into(),
+    },
+  ];
+  let mut origin = origin_with(OriginPlatform::Campus, "6");
+  origin.game_version = version.game_version;
+  origin.loader_type = ModLoaderType::Forge;
+  assert_eq!(
+    campus_line_status(&lines, &origin),
+    CampusLineStatus::Current
+  );
+  origin.loader_type = ModLoaderType::Cleanroom;
+  assert!(matches!(
+    campus_line_status(&lines, &origin),
+    CampusLineStatus::Newer { id: 7, .. }
+  ));
+}
+
+#[test]
 fn campus_component_chain_is_read_in_canonical_order() {
   let mut version = campus(serde_json::json!([]));
   assert!(campus_remote(&version, &session())

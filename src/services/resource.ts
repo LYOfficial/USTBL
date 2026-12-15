@@ -46,16 +46,19 @@ export class ResourceService {
    * FETCH the list of mode loader versions.
    * @param {string} gameVersion - The game version to fetch mod loaders for.
    * @param {ModLoaderType} modLoaderType - The type of mod loader to fetch.
+   * @param requiredVersion - Canonical and original versions for a pinned install.
    * @returns {Promise<InvokeResponse<ModLoaderResourceInfo[]>>}
    */
   @responseHandler("resource")
   static async fetchModLoaderVersionList(
     gameVersion: string,
-    modLoaderType: ModLoaderType
+    modLoaderType: ModLoaderType,
+    requiredVersion?: [string, string]
   ): Promise<InvokeResponse<ModLoaderResourceInfo[]>> {
     return await invoke("fetch_mod_loader_version_list", {
       gameVersion,
       modLoaderType,
+      requiredVersion,
     });
   }
 
