@@ -372,19 +372,26 @@ const InstanceModsPage = () => {
     },
   ];
 
-  const selectableCardItems = modLoaderTypes.map(
-    (type): SelectableCardProps => ({
-      title: type,
-      iconSrc: `/images/icons/${modLoaderTypesToIcon[type]}`,
-      description:
-        summary?.modLoader.loaderType === type
-          ? parseModLoaderVersion(summary?.modLoader.version || "")
-          : t("InstanceModsPage.modLoaderList.notInstalled"),
-      displayMode: "entry",
-      isSelected: summary?.modLoader.loaderType === type,
-      onSelect: () => handleTypeSelect(type),
-    })
-  );
+  const selectableCardItems = modLoaderTypes
+    .filter(
+      (type) =>
+        type !== ModLoaderType.Cleanroom ||
+        summary?.version === "1.12.2" ||
+        summary?.modLoader.loaderType === ModLoaderType.Cleanroom
+    )
+    .map(
+      (type): SelectableCardProps => ({
+        title: type,
+        iconSrc: `/images/icons/${modLoaderTypesToIcon[type]}`,
+        description:
+          summary?.modLoader.loaderType === type
+            ? parseModLoaderVersion(summary?.modLoader.version || "")
+            : t("InstanceModsPage.modLoaderList.notInstalled"),
+        displayMode: "entry",
+        isSelected: summary?.modLoader.loaderType === type,
+        onSelect: () => handleTypeSelect(type),
+      })
+    );
 
   return (
     <>

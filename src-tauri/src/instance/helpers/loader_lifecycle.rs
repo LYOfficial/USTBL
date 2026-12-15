@@ -86,6 +86,7 @@ pub(crate) fn loader_patch_ready(
   let patch_id = match loader_type {
     ModLoaderType::Forge | ModLoaderType::LegacyForge => "forge",
     ModLoaderType::NeoForge => "neoforge",
+    ModLoaderType::Cleanroom => "cleanroom",
     _ => return false,
   };
   client.patches.iter().any(|patch| patch.id == patch_id)

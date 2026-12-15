@@ -17,6 +17,7 @@ pub enum ResourceType {
   ForgeMeta,
   ForgeMavenNew,
   ForgeInstall,
+  Cleanroom,
   Liteloader,
   OptiFine,
   AuthlibInjector,

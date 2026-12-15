@@ -294,7 +294,10 @@ const ResourceDownloaderList: React.FC<ResourceDownloaderListProps> = ({
           })}
           {...(selectedItem.type === OtherResourceType.Mod &&
             curInstance?.modLoader.loaderType !== ModLoaderType.Unknown && {
-              curInstanceModLoader: curInstance?.modLoader.loaderType,
+              curInstanceModLoader:
+                curInstance?.modLoader.loaderType === ModLoaderType.Cleanroom
+                  ? ModLoaderType.Forge
+                  : curInstance?.modLoader.loaderType,
             })}
         />
       )}

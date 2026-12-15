@@ -3,6 +3,7 @@ import { GTaskEventStatusEnums, TaskGroupDesc } from "@/models/task";
 const loaderGroups = new Set([
   "forge-libraries",
   "neoforge-libraries",
+  "cleanroom-libraries",
   "optifine-libraries",
 ]);
 

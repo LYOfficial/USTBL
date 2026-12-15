@@ -39,6 +39,7 @@ pub fn get_download_api(source: SourceType, resource_type: ResourceType) -> USTB
       ResourceType::ForgeMaven => Ok(Url::parse("https://files.minecraftforge.net/maven/")?),
       ResourceType::ForgeMavenNew => Ok(Url::parse("https://maven.minecraftforge.net")?),
       ResourceType::ForgeInstall => Ok(Url::parse("https://maven.minecraftforge.net/net/minecraftforge/forge/")?),
+      ResourceType::Cleanroom => Ok(Url::parse("https://hmcl.glavo.site/metadata/cleanroom/")?),
       ResourceType::ForgeMeta => Err(ResourceError::NoDownloadApi.into()), // https://github.com/HMCL-dev/HMCL/pull/3259/files
       ResourceType::Liteloader => Ok(Url::parse("https://dl.liteloader.com/versions/versions.json")?),
       ResourceType::OptiFine => Err(ResourceError::NoDownloadApi.into()), // 
@@ -62,6 +63,7 @@ pub fn get_download_api(source: SourceType, resource_type: ResourceType) -> USTB
       ResourceType::MojangJava => Ok(Url::parse("https://bmclapi2.bangbang93.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json")?),
       ResourceType::ForgeMaven | ResourceType::ForgeMavenNew | ResourceType::NeoforgeMaven => Ok(Url::parse("https://bmclapi2.bangbang93.com/maven/")?),
       ResourceType::ForgeInstall => Ok(Url::parse("https://bmclapi2.bangbang93.com/forge/download/")?),
+      ResourceType::Cleanroom => Ok(Url::parse("https://alist.8mi.tech/d/mirror/HMCL-Metadata/Auto/cleanroom/")?),
       ResourceType::ForgeMeta => Ok(Url::parse("https://bmclapi2.bangbang93.com/forge/")?),
       ResourceType::Liteloader => Ok(Url::parse("https://bmclapi.bangbang93.com/maven/com/mumfrey/liteloader/versions.json")?),
       ResourceType::AuthlibInjector => Ok(Url::parse("https://bmclapi2.bangbang93.com/mirrors/authlib-injector/")?),

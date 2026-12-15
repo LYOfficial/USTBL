@@ -39,10 +39,14 @@ test("replayed updates and settled callbacks claim a batch only once", () => {
 test("different instances are not blocked by a global loading toast", () => {
   assert.deepEqual(
     takeLoaderCompletions(
-      [group("forge-libraries", "a"), group("neoforge-libraries", "b")],
+      [
+        group("forge-libraries", "a"),
+        group("neoforge-libraries", "b"),
+        group("cleanroom-libraries", "c"),
+      ],
       new Map()
     ),
-    ["a", "b"]
+    ["a", "b", "c"]
   );
 });
 
