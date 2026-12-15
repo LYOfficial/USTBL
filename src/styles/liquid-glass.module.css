@@ -3,7 +3,9 @@
   display: flex;
   overflow: hidden;
 
-  box-shadow: 0 6px 6px rgba(0, 0, 0, 0.2), 0 0 20px rgba(0, 0, 0, 0.1);
+  box-shadow:
+    0 6px 6px rgba(0, 0, 0, 0.2),
+    0 0 20px rgba(0, 0, 0, 0.1);
   background: rgba(255, 255, 255, 0.35);
   border-radius: 1rem;
 }
@@ -27,7 +29,8 @@
   overflow: hidden;
   border-radius: 1rem;
 
-  box-shadow: inset 2px 2px 1px 0 rgba(255, 255, 255, 0.5),
+  box-shadow:
+    inset 2px 2px 1px 0 rgba(255, 255, 255, 0.5),
     inset -1px -1px 1px 1px rgba(255, 255, 255, 0.5);
 }
 
@@ -36,6 +39,7 @@
 }
 
 :global([data-theme="dark"]) .shine {
-  box-shadow: inset 2px 2px 1px 0 rgba(255, 255, 255, 0.2),
+  box-shadow:
+    inset 2px 2px 1px 0 rgba(255, 255, 255, 0.2),
     inset -1px -1px 1px 1px rgba(255, 255, 255, 0.2);
 }

@@ -1,0 +1,49 @@
+name: Cache Keepalive
+
+on:
+  schedule:
+    # Touch the release Rust cache every 5 days so GitHub's 7-day idle GC does not evict it
+    # between regular releases, stopping once 40 days have elapsed since the latest release.
+    - cron: "0 4 */5 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  touch-release-cache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check latest release age
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          published_at="$(gh api "repos/${GH_REPO}/releases/latest" --jq '.published_at' 2>/dev/null || true)"
+          if [[ -z "$published_at" ]]; then
+            echo "No published release found; skipping cache keepalive."
+            echo "keepalive=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          published_ts="$(date -u -d "$published_at" +%s)"
+          now_ts="$(date -u +%s)"
+          age_days="$(( (now_ts - published_ts) / 86400 ))"
+          echo "Latest release published at $published_at (${age_days} days ago)."
+          if (( age_days <= 40 )); then
+            echo "keepalive=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "More than 40 days since the latest release; letting the cache expire naturally."
+            echo "keepalive=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Touch Windows release Rust cache
+        if: steps.check.outputs.keepalive == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/rust-cache-touch
+          key: v0-rust-release-x86_64-pc-windows-msvc-Build-Windows-Windows_NT-x64-keepalive
+          restore-keys: |
+            v0-rust-release-x86_64-pc-windows-msvc-Build-Windows-Windows_NT-x64-

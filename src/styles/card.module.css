@@ -4,7 +4,7 @@
 }
 
 .card-front {
-  background-color: #FAFAFA !important;
+  background-color: #fafafa !important;
   padding: var(--chakra-space-3);
 }
 
@@ -13,5 +13,5 @@
 }
 
 :global([data-theme="dark"]) .card-front {
-  background-color: #2E2E2E !important;
+  background-color: #2e2e2e !important;
 }
