@@ -51,7 +51,17 @@ pub async fn fetch_game_version_specific(
   app: AppHandle,
   game_version: String,
 ) -> USTBLResult<GameClientResourceInfo> {
-  let all_versions = fetch_game_version_list(app.clone()).await?;
+  let priority = {
+    let config = app.state::<Mutex<LauncherConfig>>();
+    let config = config.lock()?;
+    get_source_priority_list(&config)
+  };
+  let all_versions = crate::resource::helpers::version_manifest::fetch_manifest(
+    &app,
+    &priority,
+    Some(&game_version),
+  )
+  .await?;
 
   all_versions
     .into_iter()
@@ -65,27 +75,41 @@ pub async fn fetch_mod_loader_version_list(
   game_version: String,
   mod_loader_type: ModLoaderType,
 ) -> USTBLResult<Vec<ModLoaderResourceInfo>> {
+  loader_versions(&app, &game_version, mod_loader_type, None).await
+}
+
+pub(crate) async fn loader_versions(
+  app: &AppHandle,
+  game_version: &str,
+  mod_loader_type: ModLoaderType,
+  required: Option<(&str, &str)>,
+) -> USTBLResult<Vec<ModLoaderResourceInfo>> {
   let priority_list = {
     let launcher_config_state = app.state::<Mutex<LauncherConfig>>();
     let launcher_config = launcher_config_state.lock()?;
     get_source_priority_list(&launcher_config)
   };
-  match mod_loader_type {
-    ModLoaderType::Cleanroom => {
-      get_cleanroom_meta_by_game_version(&app, &priority_list, &game_version).await
+  // A nonempty but stale index still misses a pack's pinned loader.
+  crate::resource::helpers::loader_meta::first_available(&priority_list, |source| async move {
+    let mut versions = match mod_loader_type {
+      ModLoaderType::Cleanroom => {
+        get_cleanroom_meta_by_game_version(app, &[source], game_version).await?
+      }
+      ModLoaderType::Forge | ModLoaderType::LegacyForge => {
+        get_forge_meta_by_game_version(app, source, game_version).await?
+      }
+      ModLoaderType::Fabric => get_fabric_meta_by_game_version(app, source, game_version).await?,
+      ModLoaderType::NeoForge => {
+        get_neoforge_meta_by_game_version(app, source, game_version).await?
+      }
+      _ => return Err(ResourceError::NoDownloadApi.into()),
+    };
+    if let Some((canonical, original)) = required {
+      versions.retain(|entry| entry.version == canonical || entry.version == original);
     }
-    ModLoaderType::Forge | ModLoaderType::LegacyForge => {
-      Ok(get_forge_meta_by_game_version(&app, &priority_list, &game_version).await?)
-    }
-    ModLoaderType::Fabric => {
-      Ok(get_fabric_meta_by_game_version(&app, &priority_list, &game_version).await?)
-    }
-    ModLoaderType::NeoForge => {
-      Ok(get_neoforge_meta_by_game_version(&app, &priority_list, &game_version).await?)
-    }
-    // TODO here
-    _ => Err(ResourceError::NoDownloadApi.into()),
-  }
+    Ok(versions)
+  })
+  .await
 }
 
 #[tauri::command]

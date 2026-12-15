@@ -13,7 +13,7 @@ struct VersionManifest {
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Deserialize, Serialize, Default)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 struct GameResource {
   pub id: String,
   #[serde(rename = "type")]
@@ -33,7 +33,17 @@ pub async fn get_game_version_manifest(
   app: &AppHandle,
   priority_list: &[SourceType],
 ) -> USTBLResult<Vec<GameClientResourceInfo>> {
+  fetch_manifest(app, priority_list, None).await
+}
+
+pub async fn fetch_manifest(
+  app: &AppHandle,
+  priority_list: &[SourceType],
+  required: Option<&str>,
+) -> USTBLResult<Vec<GameClientResourceInfo>> {
   let client = app.state::<reqwest::Client>();
+  let mut failure = ResourceError::NetworkError;
+  let mut missing = false;
 
   for source_type in priority_list.iter() {
     let url = get_download_api(*source_type, ResourceType::VersionManifest)?;
@@ -43,9 +53,17 @@ pub async fn get_game_version_manifest(
     };
 
     let manifest = match response.json::<VersionManifest>().await {
-      Ok(m) => m,
-      Err(_) => return Err(ResourceError::ParseError.into()),
+      Ok(m) if !m.versions.is_empty() => m,
+      _ => {
+        failure = ResourceError::ParseError;
+        continue;
+      }
     };
+
+    if required.is_some_and(|id| !manifest.versions.iter().any(|v| v.id == id)) {
+      missing = true;
+      continue;
+    }
 
     save_version_list_to_cache(app, &manifest.versions);
     // update list saved in cache dir, may be used in version compare.
@@ -71,7 +89,14 @@ pub async fn get_game_version_manifest(
     return Ok(game_info_list);
   }
 
-  Err(ResourceError::NetworkError.into())
+  Err(
+    if missing {
+      ResourceError::ClientVersionNotFound
+    } else {
+      failure
+    }
+    .into(),
+  )
 }
 
 fn save_version_list_to_cache(app: &AppHandle, versions: &[GameResource]) {

@@ -250,23 +250,11 @@ async fn get_neoforge_meta_by_game_version_bmcl(
 
 pub async fn get_neoforge_meta_by_game_version(
   app: &AppHandle,
-  priority_list: &[SourceType],
+  source: SourceType,
   game_version: &str,
 ) -> USTBLResult<Vec<ModLoaderResourceInfo>> {
-  for source_type in priority_list.iter() {
-    match *source_type {
-      SourceType::Official => {
-        if let Ok(meta) = get_neoforge_meta_by_game_version_official(app, game_version).await {
-          return Ok(meta);
-        }
-      }
-      SourceType::BMCLAPIMirror => {
-        if let Ok(meta) = get_neoforge_meta_by_game_version_bmcl(app, game_version).await {
-          return Ok(meta);
-        }
-      }
-    }
-    println!("{:?} failed, fallback", source_type);
+  match source {
+    SourceType::Official => get_neoforge_meta_by_game_version_official(app, game_version).await,
+    SourceType::BMCLAPIMirror => get_neoforge_meta_by_game_version_bmcl(app, game_version).await,
   }
-  Err(ResourceError::NetworkError.into())
 }

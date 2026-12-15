@@ -14,9 +14,7 @@ pub async fn prepare_mod_loader_install(
   component: String,
 ) -> USTBLResult<bool> {
   let optifine = component == "optifine";
-  // Everything except a Forge installer download runs under the lock. That
-  // download resolves its URL over the network, so it is handed back and runs
-  // after the lock is released.
+  // Schedule a missing Forge installer after releasing the lifecycle lock.
   let deferred = LOADER_LIFECYCLE
     .run(async {
       let instance = {

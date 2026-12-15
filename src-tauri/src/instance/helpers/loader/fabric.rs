@@ -1,4 +1,5 @@
 use regex::Regex;
+use serde::Deserialize;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -13,10 +14,77 @@ use crate::instance::models::misc::ModLoader;
 use crate::launch::helpers::file_validator::convert_library_name_to_path;
 use crate::resource::helpers::misc::{download_with_source_fallbacks, get_download_api};
 use crate::resource::helpers::modrinth::get_latest_fabric_api_mod_download;
-use crate::resource::models::{ResourceType, SourceType};
+use crate::resource::models::{ResourceError, ResourceType, SourceType};
 use crate::tasks::download::DownloadParam;
 use crate::tasks::PTaskParam;
 use crate::utils::fs::get_files_with_regex;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FabricProfile {
+  loader: Coordinate,
+  intermediary: Coordinate,
+  launcher_meta: LauncherMeta,
+}
+
+#[derive(Deserialize)]
+struct Coordinate {
+  maven: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LauncherMeta {
+  main_class: MainClass,
+  libraries: std::collections::HashMap<String, Vec<Library>>,
+}
+
+#[derive(Deserialize)]
+struct MainClass {
+  client: String,
+}
+
+#[derive(Deserialize)]
+struct Library {
+  name: String,
+  url: Option<Url>,
+}
+
+async fn fetch_profile(
+  client: &reqwest::Client,
+  urls: &[Url],
+  game: &str,
+  version: &str,
+) -> USTBLResult<FabricProfile> {
+  let mut error = ResourceError::NetworkError;
+  for url in urls {
+    let Ok(response) = client
+      .get(url.clone())
+      .send()
+      .await
+      .and_then(|r| r.error_for_status())
+    else {
+      continue;
+    };
+    if let Ok(profile) = response.json::<FabricProfile>().await {
+      if profile.loader.maven == format!("net.fabricmc:fabric-loader:{version}")
+        && profile.intermediary.maven == format!("net.fabricmc:intermediary:{game}")
+        && !profile.launcher_meta.main_class.client.is_empty()
+        && profile.launcher_meta.libraries.contains_key("common")
+        && profile
+          .launcher_meta
+          .libraries
+          .values()
+          .flatten()
+          .all(|lib| convert_library_name_to_path(&lib.name, None).is_ok())
+      {
+        return Ok(profile);
+      }
+    }
+    error = ResourceError::ParseError;
+  }
+  Err(error.into())
+}
 
 pub async fn install_fabric_loader(
   app: AppHandle,
@@ -32,24 +100,17 @@ pub async fn install_fabric_loader(
   let client = app.state::<reqwest::Client>();
   let loader_ver = &loader.version;
 
-  let meta_url = get_download_api(priority[0], ResourceType::FabricMeta)?
+  let meta_url = get_download_api(SourceType::Official, ResourceType::FabricMeta)?
     .join(&format!("v2/versions/loader/{game_version}/{loader_ver}"))?;
-
-  let meta: serde_json::Value = client.get(meta_url).send().await?.json().await?;
-
-  let loader_path = meta["loader"]["maven"]
-    .as_str()
-    .ok_or(USTBLError("meta missing loader maven".to_string()))?;
-
-  let int_path = meta["intermediary"]["maven"]
-    .as_str()
-    .ok_or(USTBLError("meta missing intermediary maven".to_string()))?;
-
-  let main_class = meta["launcherMeta"]["mainClass"]["client"]
-    .as_str()
-    .ok_or(USTBLError("missing mainClass.client".to_string()))?;
-
-  client_info.main_class = Some(main_class.to_string());
+  let urls = crate::resource::helpers::misc::download_source_candidates(
+    &meta_url,
+    &[ResourceType::FabricMeta],
+    priority,
+  )?;
+  let meta = fetch_profile(client.inner(), &urls, game_version, loader_ver).await?;
+  let loader_path = &meta.loader.maven;
+  let int_path = &meta.intermediary.maven;
+  client_info.main_class = Some(meta.launcher_meta.main_class.client);
 
   let mut new_patch = McClientInfo {
     id: "fabric".to_string(),
@@ -58,32 +119,19 @@ pub async fn install_fabric_loader(
     ..Default::default()
   };
 
-  let maven_root = get_download_api(priority[0], ResourceType::FabricMaven)?;
+  let maven_root = get_download_api(SourceType::Official, ResourceType::FabricMaven)?;
 
   add_library_entry(&mut client_info.libraries, loader_path, None)?;
   add_library_entry(&mut client_info.libraries, int_path, None)?;
   add_library_entry(&mut new_patch.libraries, loader_path, None)?;
   add_library_entry(&mut new_patch.libraries, int_path, None)?;
 
-  let launcher_meta = &meta["launcherMeta"]["libraries"];
-  for side in ["common", "server", "client"] {
-    if let Some(arr) = launcher_meta.get(side).and_then(|v| v.as_array()) {
-      for item in arr {
-        let name = item["name"].as_str().unwrap();
-        add_library_entry(&mut client_info.libraries, name, None)?;
-        add_library_entry(&mut new_patch.libraries, name, None)?;
-      }
-    }
-  }
-
-  client_info.patches.push(new_patch);
-
-  let mut push_task = |coord: &str, url_root: &str| -> USTBLResult<()> {
+  let mut push_task = |coord: &str, url_root: &Url| -> USTBLResult<()> {
     let rel: String = convert_library_name_to_path(coord, None)?;
     // A mirror node that has not synced a fresh artifact answers 404; the
     // other source keeps the install from depending on it.
     let (src, transfer_options) = download_with_source_fallbacks(
-      &Url::parse(url_root)?.join(&rel)?,
+      &url_root.join(&rel)?,
       &[ResourceType::FabricMaven, ResourceType::Libraries],
       priority,
     )?;
@@ -98,21 +146,17 @@ pub async fn install_fabric_loader(
     Ok(())
   };
 
-  push_task(loader_path, maven_root.as_str())?;
-  push_task(int_path, maven_root.as_str())?;
+  push_task(loader_path, &maven_root)?;
+  push_task(int_path, &maven_root)?;
 
   for side in ["common", "server", "client"] {
-    if let Some(arr) = launcher_meta.get(side).and_then(|v| v.as_array()) {
-      for item in arr {
-        let name = item["name"].as_str().unwrap();
-        let url = item
-          .get("url")
-          .and_then(|v| v.as_str())
-          .unwrap_or(maven_root.as_str());
-        push_task(name, url)?;
-      }
+    for item in meta.launcher_meta.libraries.get(side).into_iter().flatten() {
+      add_library_entry(&mut client_info.libraries, &item.name, None)?;
+      add_library_entry(&mut new_patch.libraries, &item.name, None)?;
+      push_task(&item.name, item.url.as_ref().unwrap_or(&maven_root))?;
     }
   }
+  client_info.patches.push(new_patch);
 
   // Download Fabric API mod
   if is_install_fabric_api.unwrap_or(true) {
