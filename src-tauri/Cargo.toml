@@ -60,7 +60,7 @@ glob = "0.3.2"
 hex = "0.4.3"
 image = { version = "0.25.5", default-features = false, features = ["serde", "png", "jpeg", "gif", "ico", "webp"] }
 java-properties = "2.0.0"
-jsonwebtoken = { version = "10.3.0", features = ["rust_crypto"] }
+jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
 lazy_static = "1.5"
 log = "0.4"
 mc-server-status = "1.0.0"
@@ -77,7 +77,8 @@ regex = "1.11"
 reqwest-middleware = "0.4.2"
 reqwest-retry = "0.7.0"
 reqwest = { version = "0.12", features = ["gzip", "json"] }
-rsa = "0.9.10"
+rsa = { version = "0.10.0", features = ["pkcs1v15"] }
+getrandom = { version = "0.4", features = ["sys_rng"] }
 sanitize-filename = "0.6.0"
 sec1 = { version = "0.7.3", features = ["der"] }
 semver = "1"

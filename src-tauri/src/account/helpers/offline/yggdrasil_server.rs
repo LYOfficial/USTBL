@@ -11,13 +11,7 @@ use axum::{
 };
 use base64::{engine::general_purpose, Engine};
 use image::{ImageFormat, RgbaImage};
-use rsa::{
-  pkcs1v15::SigningKey,
-  pkcs8::EncodePublicKey,
-  rand_core,
-  signature::{SignatureEncoding, Signer},
-  RsaPrivateKey, RsaPublicKey,
-};
+use rsa::{pkcs1v15::Pkcs1v15Sign, pkcs8::EncodePublicKey, PrivateKey, PublicKey};
 use serde_json::{json, Map, Value};
 use sha1::Sha1;
 use sha2::{Digest, Sha256};
@@ -32,14 +26,14 @@ use tower_http::cors::CorsLayer;
 use uuid::Uuid;
 
 lazy_static::lazy_static! {
-  static ref KEY_PAIR: (RsaPrivateKey, RsaPublicKey) = generate_key_pair();
+  static ref KEY_PAIR: (PrivateKey, PublicKey) = generate_key_pair();
 }
 
-fn generate_key_pair() -> (RsaPrivateKey, RsaPublicKey) {
-  let mut rng = rand_core::OsRng;
+fn generate_key_pair() -> (PrivateKey, PublicKey) {
+  let mut rng = getrandom::SysRng;
   let bits = 4096;
-  let private_key = RsaPrivateKey::new(&mut rng, bits).expect("Failed to generate private key");
-  let public_key = RsaPublicKey::from(&private_key);
+  let private_key = PrivateKey::new(&mut rng, bits).expect("Failed to generate private key");
+  let public_key = PublicKey::from(&private_key);
   (private_key, public_key)
 }
 
@@ -52,9 +46,12 @@ pub fn get_public_key() -> String {
 }
 
 fn sign_data(data: &str) -> String {
-  let signing_key = SigningKey::<Sha1>::new_unprefixed(KEY_PAIR.0.clone());
-  let signature = signing_key.sign(data.as_bytes());
-  general_purpose::STANDARD.encode(signature.to_bytes())
+  let digest = Sha1::digest(data.as_bytes());
+  let signature = KEY_PAIR
+    .0
+    .sign(Pkcs1v15Sign::new_unprefixed(), &digest)
+    .expect("Failed to sign data");
+  general_purpose::STANDARD.encode(signature)
 }
 
 impl ImageWrapper {
