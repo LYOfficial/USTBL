@@ -376,6 +376,31 @@ fn native_library(artifact: Value, classifiers: Value) -> Value {
 }
 
 #[test]
+fn component_architecture_rules_and_native_keys_select_the_same_classifier() {
+  let temp = Temp::new();
+  let file = archive(&temp, ".minecraft");
+  let mut zip = ZipFiles::new(&file, "pack/").unwrap();
+  let arch = match std::env::consts::ARCH {
+    "x86_64" => "x64",
+    "aarch64" => "arm64",
+    "arm" => "arm32",
+    arch => arch,
+  };
+  let platform = format!("{}-{arch}", host_os());
+  let raw = serde_json::json!({
+    "name":"test:graphics:1", "rules":[{"action":"allow","os":{"name":host_os(),"arch":arch}}],
+    "natives":{(host_os()):"generic", (platform):"specific"},
+    "downloads":{"classifiers":{"generic":{"path":"other.jar"}, "specific":{"path":"host.jar"}}}
+  });
+  let lib = normalize_library(&raw, &mut zip, Some(&temp.0), &mut Vec::new())
+    .unwrap()
+    .unwrap();
+  let selected = lib.downloads.unwrap().classifiers.unwrap();
+  assert_eq!(selected.len(), 1);
+  assert_eq!(selected["specific"].path, "host.jar");
+}
+
+#[test]
 fn a_real_native_library_keeps_its_declared_artifact_and_selected_classifier() {
   let temp = Temp::new();
   let file = archive(&temp, ".minecraft");

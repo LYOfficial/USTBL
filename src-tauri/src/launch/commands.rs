@@ -16,6 +16,7 @@ use crate::launch::helpers::command_generator::{
 };
 use crate::launch::helpers::file_validator::{
   extract_native_libraries, get_invalid_assets, get_invalid_library_files, prepare_legacy_assets,
+  restore_missing_library_roles,
 };
 use crate::launch::helpers::jre_selector::select_game_java;
 use crate::launch::helpers::log_parser::parse_crash_report_path_from_log;
@@ -111,6 +112,7 @@ pub async fn select_suitable_jre(
       .iter()
       .any(|j| j.exec_path == java.exec_path && j.major_version == 8);
   let runtime = cleanroom::prepare(&instance, &root, &mut client_info, forced_bootstrap).await?;
+  restore_missing_library_roles(&mut client_info);
   let selected_java =
     select_game_java(&app, java, &javas, &instance, &root, &client_info, runtime).await?;
 

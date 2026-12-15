@@ -1,9 +1,8 @@
 use crate::error::{USTBLError, USTBLResult};
 use crate::instance::helpers::asset_index::AssetIndex;
 use crate::instance::helpers::asset_index::{asset_index_file, load_asset_index};
-use crate::instance::helpers::client_json::{
-  DownloadsArtifact, FeaturesInfo, IsAllowed, LibrariesValue, McClientInfo,
-};
+use crate::instance::helpers::client_json::{DownloadsArtifact, LibrariesValue, McClientInfo};
+use crate::instance::helpers::library_rules;
 use crate::instance::models::misc::InstanceError;
 use crate::launch::helpers::misc::get_natives_string;
 use crate::launch::models::LaunchError;
@@ -45,48 +44,31 @@ fn vanilla_download_param(
   })
 }
 
+fn classpath_libraries(client: &McClientInfo) -> impl Iterator<Item = LibrariesValue> {
+  merge_library_lists(&client.libraries, &[])
+    .into_iter()
+    .filter(|lib| lib.natives.is_none())
+}
+
 pub fn get_nonnative_library_artifacts(client_info: &McClientInfo) -> Vec<DownloadsArtifact> {
-  let mut artifacts = HashSet::new();
-  let feature = FeaturesInfo::default();
-  for library in &client_info.libraries {
-    if !library.is_allowed(&feature).unwrap_or(false) {
-      continue;
-    }
-    if library.natives.is_some() {
-      continue;
-    }
-    if let Some(ref downloads) = &library.downloads {
-      if let Some(ref artifact) = &downloads.artifact {
-        artifacts.insert(artifact.clone());
-      }
-    }
-  }
-  artifacts.into_iter().collect()
+  classpath_libraries(client_info)
+    .filter_map(|lib| lib.downloads?.artifact)
+    .collect()
+}
+
+fn native_libraries(client: &McClientInfo) -> impl Iterator<Item = (LibrariesValue, String)> {
+  merge_library_lists(&client.libraries, &[])
+    .into_iter()
+    .filter_map(|lib| {
+      let classifier = get_natives_string(lib.natives.as_ref()?)?;
+      Some((lib, classifier))
+    })
 }
 
 pub fn get_native_library_artifacts(client_info: &McClientInfo) -> Vec<DownloadsArtifact> {
-  let mut artifacts = HashSet::new();
-  let feature = FeaturesInfo::default();
-
-  for library in &client_info.libraries {
-    if !library.is_allowed(&feature).unwrap_or(false) {
-      continue;
-    }
-    if let Some(natives) = &library.natives {
-      if let Some(native) = get_natives_string(natives) {
-        if let Some(ref downloads) = &library.downloads {
-          if let Some(ref classifiers) = &downloads.classifiers {
-            if let Some(artifact) = classifiers.get(&native) {
-              artifacts.insert(artifact.clone());
-            }
-          }
-        }
-      } else {
-        println!("natives is None");
-      }
-    }
-  }
-  artifacts.into_iter().collect()
+  native_libraries(client_info)
+    .filter_map(|(lib, native)| lib.downloads?.classifiers?.remove(&native))
+    .collect()
 }
 
 pub async fn get_invalid_library_files(
@@ -102,6 +84,8 @@ pub async fn get_invalid_library_files(
     artifacts.extend(profile.maven_files.clone());
   }
 
+  let mut seen = HashSet::new();
+  artifacts.retain(|artifact| seen.insert(artifact.clone()));
   let futs = artifacts.into_iter().map(move |artifact| async move {
     let relative = safe_relative_library_path(&artifact.path)?;
     let file_path = library_path.join(relative);
@@ -244,51 +228,133 @@ pub fn parse_library_name(name: &str, native: Option<String>) -> USTBLResult<Lib
   }
 }
 
-#[derive(Debug, Hash, Eq, PartialEq)]
+#[derive(Clone, Debug, Hash, Eq, PartialEq)]
 struct LibraryKey {
   path: String,
   pack_name: String,
   classifier: Option<String>,
   extension: String,
+  native: bool,
 }
 
-// merge two vectors of libraries, remove duplicates by name, keep the one with the highest version. also remove libraries with invalid names
+impl LibraryKey {
+  fn of(lib: &LibrariesValue) -> Option<(Self, String)> {
+    let parts = parse_library_name(&lib.name, None).ok()?;
+    Some((
+      Self {
+        path: parts.path,
+        pack_name: parts.pack_name,
+        classifier: parts.classifier,
+        extension: parts.extension,
+        native: lib.natives.is_some(),
+      },
+      parts.pack_version,
+    ))
+  }
+}
+
+fn applicable(lib: &LibrariesValue) -> bool {
+  library_rules::allowed(&lib.rules).unwrap_or(false)
+    && lib
+      .natives
+      .as_ref()
+      .is_none_or(|n| get_natives_string(n).is_some())
+}
+
+// The ordinary loader path persists a portable version JSON. Keep conditional
+// declarations intact until we know which platform will run this instance.
+pub(crate) fn merge_loader_declarations(
+  libraries: &[LibrariesValue],
+  extra: &[LibrariesValue],
+) -> Vec<LibrariesValue> {
+  merge_libraries(libraries, extra, true)
+}
+
+// Compare only candidates that can actually serve the same role on this host.
 pub fn merge_library_lists(
   libraries_a: &[LibrariesValue],
   libraries_b: &[LibrariesValue],
 ) -> Vec<LibrariesValue> {
-  let mut library_map: HashMap<LibraryKey, usize> = HashMap::new();
+  merge_libraries(libraries_a, libraries_b, false)
+}
+
+fn merge_libraries(
+  libraries_a: &[LibrariesValue],
+  libraries_b: &[LibrariesValue],
+  preserve_variants: bool,
+) -> Vec<LibrariesValue> {
+  let mut library_map: HashMap<LibraryKey, (usize, String)> = HashMap::new();
   let mut result: Vec<LibrariesValue> = Vec::new();
 
-  for library in libraries_a.iter().chain(libraries_b.iter()) {
-    if let Ok(library_parts) = parse_library_name(&library.name, None) {
-      let key = LibraryKey {
-        path: library_parts.path,
-        pack_name: library_parts.pack_name,
-        classifier: library_parts.classifier,
-        extension: library_parts.extension,
-      };
-
-      let new_version = library_parts.pack_version;
-
-      if let Some(&index) = library_map.get(&key) {
-        let existing_library = &result[index];
-        let existing_version = parse_library_name(&existing_library.name, None)
-          .map(|parts| parts.pack_version)
-          .unwrap_or("0.1.0".to_string());
-
+  for library in libraries_a.iter().chain(libraries_b) {
+    if preserve_variants && (!library.rules.is_empty() || library.natives.is_some()) {
+      result.push(library.clone());
+      continue;
+    }
+    if !applicable(library) {
+      continue;
+    }
+    if let Some((key, new_version)) = LibraryKey::of(library) {
+      if let Some((index, existing_version)) = library_map.get_mut(&key) {
+        let existing_library = &result[*index];
         // A later patch may replace the source/hash without changing the coordinate.
-        if parse_sem_version(&new_version) >= parse_sem_version(&existing_version) {
-          result[index] = library.clone();
+        let keep_download = new_version == *existing_version
+          && existing_library.downloads.is_some()
+          && library.downloads.is_none();
+        if !keep_download && parse_sem_version(&new_version) >= parse_sem_version(existing_version)
+        {
+          result[*index] = library.clone();
+          *existing_version = new_version;
         }
       } else {
-        library_map.insert(key, result.len());
+        library_map.insert(key, (result.len(), new_version));
         result.push(library.clone());
       }
     }
   }
 
   result
+}
+
+/// Recover only roles lost by old loader merges. Do not replay the whole game
+/// patch: loaders can intentionally remove libraries or replace their sources.
+pub(crate) fn restore_missing_library_roles(client: &mut McClientInfo) {
+  if client.component_profile.is_some()
+    || !client
+      .patches
+      .iter()
+      .skip(1)
+      .any(|p| matches!(p.id.as_str(), "forge" | "neoforge" | "fabric" | "optifine"))
+    || client.patches.iter().any(|p| p.id == "cleanroom")
+  {
+    return;
+  }
+  let Some(game) = client.patches.first().filter(|p| p.id == "game") else {
+    return;
+  };
+  let mut present = HashSet::new();
+  let mut families = HashSet::new();
+  for lib in &client.libraries {
+    if let Some((mut key, _)) = LibraryKey::of(lib) {
+      if applicable(lib) {
+        present.insert(key.clone());
+      }
+      key.native = false;
+      families.insert(key);
+    }
+  }
+  for lib in merge_library_lists(&game.libraries, &[]) {
+    let Some((mut key, _)) = LibraryKey::of(&lib) else {
+      continue;
+    };
+    if present.contains(&key) {
+      continue;
+    }
+    key.native = false;
+    if families.contains(&key) {
+      client.libraries.push(lib);
+    }
+  }
 }
 
 fn parse_sem_version(version: &str) -> Version {
@@ -329,20 +395,8 @@ pub fn get_nonnative_library_paths(
   client_info: &McClientInfo,
   library_path: &Path,
 ) -> USTBLResult<Vec<PathBuf>> {
-  let mut libraries = Vec::new();
-  let feature = FeaturesInfo::default();
-  for library in &client_info.libraries {
-    if !library.is_allowed(&feature).unwrap_or(false) {
-      continue;
-    }
-    if library.natives.is_some() {
-      continue;
-    }
-    libraries.push(library.clone());
-  }
-  libraries = merge_library_lists(&libraries, &[]); // remove duplicates to prevent launch errors
   let mut result = Vec::new();
-  for library in libraries {
+  for library in classpath_libraries(client_info) {
     let declared = library
       .downloads
       .as_ref()
@@ -359,46 +413,37 @@ pub fn get_nonnative_library_paths(
   Ok(result)
 }
 
-pub fn get_native_library_paths(
+fn native_archives(
   client_info: &McClientInfo,
   library_path: &Path,
   #[allow(unused_variables)] use_native_glfw: bool,
   #[allow(unused_variables)] use_native_openal: bool,
-) -> USTBLResult<Vec<PathBuf>> {
+) -> USTBLResult<Vec<(PathBuf, Vec<String>)>> {
   let mut result = Vec::new();
-  let feature = FeaturesInfo::default();
-  for library in &client_info.libraries {
-    if !library.is_allowed(&feature).unwrap_or(false) {
-      continue;
-    }
-    if let Some(natives) = &library.natives {
-      if let Some(native) = get_natives_string(natives) {
-        let declared = library
-          .downloads
-          .as_ref()
-          .and_then(|d| d.classifiers.as_ref())
-          .and_then(|c| c.get(&native))
-          .map(|a| a.path.as_str())
-          .filter(|p| !p.is_empty());
-        let path = if let Some(path) = declared {
-          safe_relative_library_path(path)?
-        } else {
-          safe_relative_library_path(&convert_library_name_to_path(&library.name, Some(native))?)?
-        };
-        #[cfg(target_os = "linux")]
-        {
-          if use_native_glfw && library.name.to_lowercase().contains("glfw") {
-            continue;
-          }
-          if use_native_openal && library.name.to_lowercase().contains("openal") {
-            continue;
-          }
-        }
-        result.push(library_path.join(path));
-      } else {
-        println!("natives is None");
+  for (library, native) in native_libraries(client_info) {
+    let declared = library
+      .downloads
+      .as_ref()
+      .and_then(|d| d.classifiers.as_ref())
+      .and_then(|c| c.get(&native))
+      .map(|a| a.path.as_str())
+      .filter(|p| !p.is_empty());
+    let path = if let Some(path) = declared {
+      safe_relative_library_path(path)?
+    } else {
+      safe_relative_library_path(&convert_library_name_to_path(&library.name, Some(native))?)?
+    };
+    #[cfg(target_os = "linux")]
+    {
+      if use_native_glfw && library.name.to_lowercase().contains("glfw") {
+        continue;
+      }
+      if use_native_openal && library.name.to_lowercase().contains("openal") {
+        continue;
       }
     }
+    let excludes = library.extract.and_then(|e| e.exclude).unwrap_or_default();
+    result.push((library_path.join(path), excludes));
   }
   Ok(result)
 }
@@ -417,7 +462,7 @@ pub async fn extract_native_libraries(
 
   fs::create_dir_all(natives_dir).await?;
 
-  let native_libraries = get_native_library_paths(
+  let native_libraries = native_archives(
     client_info,
     library_path,
     use_native_glfw,
@@ -426,27 +471,7 @@ pub async fn extract_native_libraries(
   // Respect library order when archives contain the same native filename.
   // Concurrent extraction used to overwrite files nondeterministically and
   // discard extraction errors. Keep blocking zip I/O off the async executor.
-  for source in native_libraries {
-    let excludes = client_info
-      .libraries
-      .iter()
-      .find_map(|library| {
-        let native = get_natives_string(library.natives.as_ref()?)?;
-        let artifact = library
-          .downloads
-          .as_ref()?
-          .classifiers
-          .as_ref()?
-          .get(&native)?;
-        (library_path.join(&artifact.path) == source).then(|| {
-          library
-            .extract
-            .as_ref()
-            .and_then(|e| e.exclude.clone())
-            .unwrap_or_default()
-        })
-      })
-      .unwrap_or_default();
+  for (source, excludes) in native_libraries {
     let destination = natives_dir.clone();
     tokio::task::spawn_blocking(move || -> USTBLResult<()> {
       let mut jar = ZipArchive::new(std::fs::File::open(source)?)?;
@@ -621,6 +646,74 @@ mod tests {
         "example:native:1:natives-linux"
       ]
     );
+  }
+
+  #[test]
+  fn adding_a_loader_keeps_both_roles_and_only_checks_selected_artifacts() {
+    use super::*;
+    use crate::instance::helpers::loader::common::add_library_entry;
+    use serde_json::json;
+    let host = library_rules::host_os();
+    let mut client: McClientInfo = serde_json::from_value(json!({"libraries":[
+      {"name":"test:runtime:1", "downloads":{"artifact":{"path":"old.jar"}}},
+      {"name":"test:runtime:2", "downloads":{"artifact":{"path":"current.jar","sha1":"new"}}},
+      {"name":"test:runtime:2", "natives":{(host):"native"}, "extract":{"exclude":["other/"]},
+        "downloads":{"artifact":{"path":"unused.jar"},"classifiers":{"native":{"path":"native.jar"}}}},
+      {"name":"test:runtime:3", "rules":[{"action":"allow","os":{"name":"other"}}]},
+      {"name":"test:runtime:4", "natives":{"other":"elsewhere"}}
+    ]})).unwrap();
+    add_library_entry(&mut client.libraries, "test:loader:1", None).unwrap();
+    add_library_entry(&mut client.libraries, "test:runtime:2", None).unwrap();
+    let root = Path::new("libs");
+    assert_eq!(
+      get_nonnative_library_paths(&client, root).unwrap(),
+      [
+        root.join("current.jar"),
+        root.join("test/loader/1/loader-1.jar")
+      ]
+    );
+    let checked = get_nonnative_library_artifacts(&client);
+    assert_eq!(checked.len(), 1);
+    assert_eq!(checked[0].sha1, "new");
+    assert_eq!(get_native_library_artifacts(&client)[0].path, "native.jar");
+    assert_eq!(
+      native_archives(&client, root, false, false).unwrap(),
+      [(root.join("native.jar"), vec!["other/".to_owned()])]
+    );
+  }
+
+  #[test]
+  fn old_loader_recovers_missing_roles_without_undoing_replacements_or_removals() {
+    use super::*;
+    use serde_json::json;
+    let native = json!({"name":"test:voice:1","natives":{(library_rules::host_os()):"native"}});
+    let old: McClientInfo = serde_json::from_value(json!({
+      "libraries":[native, {"name":"test:graphics:2","rules":[{"action":"allow","os":{"name":"other"}}]},
+        {"name":"test:replacement:2"}],
+      "patches":[{"id":"game","libraries":[{"name":"test:voice:1"}, native,
+        {"name":"test:graphics:1"},{"name":"test:replacement:1"},{"name":"test:removed:1"}]}, {"id":"forge"}]
+    })).unwrap();
+    for loader in ["forge", "neoforge", "fabric", "optifine"] {
+      let mut client = old.clone();
+      client.patches[1].id = loader.into();
+      restore_missing_library_roles(&mut client);
+      restore_missing_library_roles(&mut client);
+      assert_eq!(client.libraries.len(), 5);
+      assert_eq!(
+        classpath_libraries(&client)
+          .map(|l| l.name)
+          .collect::<Vec<_>>(),
+        ["test:replacement:2", "test:voice:1", "test:graphics:1"]
+      );
+    }
+    let mut excluded = old.clone();
+    excluded.component_profile = Some(Default::default());
+    restore_missing_library_roles(&mut excluded);
+    assert_eq!(excluded.libraries.len(), 3);
+    excluded.component_profile = None;
+    excluded.patches[1].id = "cleanroom".into();
+    restore_missing_library_roles(&mut excluded);
+    assert_eq!(excluded.libraries.len(), 3);
   }
 
   #[test]
