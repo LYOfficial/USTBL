@@ -746,6 +746,10 @@
     "installStage": {
       "waitingclient": "等待遊戲用戶端",
       "preparing": "準備中",
+      "manifest": "取得清單",
+      "archive": "取得整合包檔案",
+      "comparing": "比對本機檔案",
+      "finalizing": "儲存更新記錄",
       "locating": "定位檔案",
       "fetching": "取得檔案",
       "applying": "套用檔案"

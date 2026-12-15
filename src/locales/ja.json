@@ -746,6 +746,10 @@
     "installStage": {
       "waitingclient": "ゲームクライアントを待機中",
       "preparing": "準備中",
+      "manifest": "マニフェストを取得中",
+      "archive": "Mod パックのアーカイブをダウンロード中",
+      "comparing": "ローカルファイルを比較中",
+      "finalizing": "更新履歴を保存中",
       "locating": "ファイルを検索中",
       "fetching": "ファイルを取得中",
       "applying": "ファイルを適用中"

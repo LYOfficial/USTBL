@@ -225,6 +225,8 @@ export interface CampusInstallProgress {
   instanceId: string;
   group?: string | null;
   stage: CampusInstallStage;
+  detail?: "manifest" | "archive" | "comparing";
+  speed?: number;
   done: number;
   total: number;
   bytesDone: number;

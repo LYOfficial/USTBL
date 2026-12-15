@@ -329,12 +329,12 @@ const UpdateModpackModal: React.FC<UpdateModpackModalProps> = ({
             </Text>
           )}
           {planPhase === "planning" && progress && (
-            <Text className="secondary-text" fontSize="xs" mb={3}>
-              {t(`Services.campusInstall.stage.${progress.stage}`, {
-                done: progress.done,
-                total: progress.total,
-              })}
-            </Text>
+            <UpdateModpackProgress
+              progress={progress}
+              primaryColor={primaryColor}
+              t={t}
+              planning
+            />
           )}
           {!checking && renderChecked()}
           {!checking && planPhase === "planFailed" && planError && (

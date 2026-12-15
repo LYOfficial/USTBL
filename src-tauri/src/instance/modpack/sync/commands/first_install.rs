@@ -272,8 +272,12 @@ impl UpdateEnv for FirstInstallEnv {
     self.env.download_concurrency()
   }
 
-  async fn fetch(&self, param: DownloadParam) -> USTBLResult<()> {
-    self.env.fetch(param).await
+  async fn fetch(
+    &self,
+    param: DownloadParam,
+    counters: Option<Arc<DownloadCounters>>,
+  ) -> USTBLResult<()> {
+    self.env.fetch(param, counters).await
   }
 
   async fn switch_loader(&self, loader: &BaselineLoader) -> USTBLResult<()> {

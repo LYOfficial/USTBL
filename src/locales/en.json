@@ -746,6 +746,10 @@
     "installStage": {
       "waitingclient": "Waiting for game client",
       "preparing": "Preparing",
+      "manifest": "Fetching manifest",
+      "archive": "Downloading modpack archive",
+      "comparing": "Comparing local files",
+      "finalizing": "Saving update records",
       "locating": "Locating",
       "fetching": "Fetching",
       "applying": "Applying"

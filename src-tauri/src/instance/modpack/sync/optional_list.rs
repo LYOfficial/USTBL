@@ -71,7 +71,7 @@ async fn downloaded_manifest(app: &AppHandle, url: &str, sha1: &str) -> USTBLRes
   std::fs::create_dir_all(&dir)?;
   let archive = dir.join("pack.zip");
   let manifest = async {
-    download_archive(app, url, &archive, sha1, &dir).await?;
+    download_archive(app, url, &archive, sha1, &dir, None).await?;
     let file = std::fs::File::open(&archive)?;
     parse_platform_manifest(&file)
   }

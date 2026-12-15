@@ -746,6 +746,10 @@
     "installStage": {
       "waitingclient": "等待游戏客户端",
       "preparing": "准备中",
+      "manifest": "获取清单",
+      "archive": "获取包体",
+      "comparing": "对比本地文件",
+      "finalizing": "保存更新记录",
       "locating": "定位文件",
       "fetching": "获取文件",
       "applying": "应用文件"

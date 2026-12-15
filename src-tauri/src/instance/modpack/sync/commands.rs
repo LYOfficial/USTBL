@@ -2,8 +2,8 @@
 
 use super::apply::{
   apply, can_roll_back_last, ensure_unlink_safe, materialize_remote_file, pack_wanted,
-  prepare_packs, read_remote_files, recover_checked, roll_back_last_checked, wrap_locate, Progress,
-  Recovery, Stage, UpdateEnv, UpdateGuard, UpdateRequest,
+  prepare_packs, read_remote_files, recover_checked, roll_back_last_checked, wrap_locate,
+  Preparation, Progress, Recovery, Stage, UpdateEnv, UpdateGuard, UpdateRequest,
 };
 use super::diff::{Conflict, ConflictChoice, Diff};
 use super::file_diff::{self, FileDiffUnavailable, ModpackFileDiff};
@@ -22,7 +22,7 @@ use super::release;
 use super::remote::{ComponentPack, RemoteModpack};
 use super::resolution::{describe_conflict_resolutions, selected_hunk_contents};
 use super::restore::restore_component_profile;
-use super::sources::{download_param, latest_version, resolve_remote, LatestVersion, Payload};
+use super::sources::{download_tracked, latest_version, resolve_remote, LatestVersion, Payload};
 use crate::error::USTBLResult;
 use crate::file_error::AtPath;
 use crate::instance::commands::{remove_instance_blocking, switch_mod_loader};
@@ -54,7 +54,7 @@ use crate::tasks::events::TauriEventSink;
 use crate::tasks::monitor::TaskMonitor;
 use crate::tasks::streams::desc::PDesc;
 use crate::tasks::streams::reporter::Sink;
-use crate::tasks::streams::PHandle;
+use crate::tasks::streams::{DownloadCounters, PHandle};
 use crate::tasks::upload::upload_handle;
 use crate::tasks::PTaskParam;
 use crate::utils::fs::{ensure_no_reparse_point, validate_sha1};

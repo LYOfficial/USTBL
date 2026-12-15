@@ -2,6 +2,8 @@
 //! update engine makes.
 
 use super::*;
+use crate::tasks::streams::{DownloadCounters, Transfer};
+use std::sync::atomic::Ordering;
 
 pub(in crate::instance::modpack::sync) fn remote_dir(root: &Path) -> PathBuf {
   root.join(UPDATE_DIR).join("remote")
@@ -52,7 +54,17 @@ pub(super) async fn resolve_campus_location(
 
 /// Run one download to completion. Used for archives and staged files, which
 /// are needed right away rather than queued as a background group.
-pub async fn download_param(app: &AppHandle, mut param: DownloadParam) -> USTBLResult<()> {
+pub async fn download_param(app: &AppHandle, param: DownloadParam) -> USTBLResult<()> {
+  download_tracked(app, param, None, None).await
+}
+
+pub(in crate::instance::modpack::sync) async fn download_tracked(
+  app: &AppHandle,
+  mut param: DownloadParam,
+  counters: Option<Arc<DownloadCounters>>,
+  archive: Option<&dyn UpdateEnv>,
+) -> USTBLResult<()> {
+  use crate::tasks::streams::reporter::TransferRate;
   use crate::tasks::{download::DownloadTask, monitor::TaskMonitor};
   use std::{pin::Pin, time::Duration};
 
@@ -75,26 +87,48 @@ pub async fn download_param(app: &AppHandle, mut param: DownloadParam) -> USTBLR
     param,
     Duration::from_secs(1),
   );
-  let (future, _handle) = task
+  let (future, handle) = task
     .future(app.clone(), monitor.download_rate_limiter.clone())
     .await?;
+  let counters = counters.or_else(|| archive.map(|_| Arc::new(DownloadCounters::default())));
+  handle.write().unwrap().transfer = counters.clone().map(Transfer::new);
+  tokio::pin!(future);
+  let result = if let (Some(reporter), Some(counters)) = (archive, counters) {
+    let mut progress = Progress::preparing(Preparation::Archive);
+    reporter.report(progress);
+    let mut rate = TransferRate::new(0);
+    let mut tick = tokio::time::interval(Duration::from_millis(250));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    tick.reset();
+    loop {
+      let result = tokio::select! {
+        result = &mut future => Some(result),
+        _ = tick.tick() => None,
+      };
+      let (current, total) = {
+        let task = handle.read().unwrap();
+        (
+          task.desc.current.max(0) as u64,
+          task.desc.total.max(0) as u64,
+        )
+      };
+      progress.bytes_done = current;
+      progress.bytes_total = total;
+      progress.speed = rate.sample(Instant::now(), counters.received.load(Ordering::Relaxed));
+      reporter.report(progress);
+      if let Some(result) = result {
+        if result.is_ok() {
+          reporter.report(Progress::preparing(Preparation::Manifest));
+        }
+        break result;
+      }
+    }
+  } else {
+    future.await
+  };
   // The task reports a failed write as text; name the file for the known
   // file problems (a scanner removing it, no space) instead of the bare code.
-  future
-    .await
-    .map_err(|error| USTBLError(crate::file_error::from_os_text(&error.0, &dest, None)))
-}
-
-pub(super) async fn download_url(
-  app: &AppHandle,
-  url: &str,
-  dest: &Path,
-  sha1: Option<&str>,
-) -> USTBLResult<()> {
-  let mut param = *plain_download(url)?;
-  param.dest = dest.to_path_buf();
-  param.sha1 = sha1.map(str::to_lowercase);
-  download_param(app, param).await
+  result.map_err(|error| USTBLError(crate::file_error::from_os_text(&error.0, &dest, None)))
 }
 
 /// Marks a download in progress next to the archive it will become.
@@ -142,12 +176,16 @@ pub(in crate::instance::modpack::sync) async fn download_archive(
   path: &Path,
   sha1: &str,
   root: &Path,
+  reporter: Option<&dyn UpdateEnv>,
 ) -> USTBLResult<()> {
   super::super::ensure_path(root, path)?;
   let part = part_path(path);
   super::super::ensure_path(root, &part)?;
   remove_parts_of(root, path);
-  if let Err(error) = download_url(app, url, &part, Some(sha1)).await {
+  let mut param = *plain_download(url)?;
+  param.dest = part.clone();
+  param.sha1 = Some(sha1.to_lowercase());
+  if let Err(error) = download_tracked(app, param, None, reporter).await {
     let _ = fs::remove_file(&part);
     return Err(error);
   }

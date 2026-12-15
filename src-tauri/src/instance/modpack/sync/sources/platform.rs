@@ -184,13 +184,17 @@ impl LatestVersion {
     app: &AppHandle,
     root: &Path,
     origin: &InstanceOrigin,
+    reporter: &dyn UpdateEnv,
   ) -> USTBLResult<Self> {
     let Some(Payload::CurseForgeFile { project, file }) = self.payload else {
       return Ok(self);
     };
     let (url, size) =
       curseforge::website::archive(app, project, file, &origin.game_version).await?;
-    let sha1 = stage_original(root, &url, size, |param| download_param(app, param)).await?;
+    let sha1 = stage_original(root, &url, size, |param| {
+      download_tracked(app, param, None, Some(reporter))
+    })
+    .await?;
     self.payload = Some(Payload::Archive { url, sha1 });
     Ok(self)
   }

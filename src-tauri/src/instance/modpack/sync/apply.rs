@@ -19,6 +19,8 @@ use crate::instance::modpack::core::baseline::{
 };
 use crate::storage::{write_atomic, Durability};
 use crate::tasks::download::DownloadParam;
+use crate::tasks::streams::reporter::TransferRate;
+use crate::tasks::streams::DownloadCounters;
 use crate::utils::fs::ensure_no_reparse_point;
 use async_trait::async_trait;
 use futures::stream::{FuturesUnordered, StreamExt};
@@ -28,9 +30,9 @@ use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 const JOURNAL_FILE: &str = "journal.json";
 const JOURNAL_SCHEMA: u32 = 1;
@@ -162,12 +164,46 @@ pub enum Stage {
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub enum Preparation {
+  Manifest,
+  Archive,
+  Comparing,
+}
+
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Progress {
   pub stage: Stage,
   pub done: usize,
   pub total: usize,
   pub bytes_done: u64,
   pub bytes_total: u64,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub detail: Option<Preparation>,
+  /// Network payload only, never locally staged or extracted bytes.
+  #[serde(default)]
+  pub speed: u64,
+}
+
+impl Progress {
+  pub(super) fn stage(stage: Stage, total: usize) -> Self {
+    Self {
+      stage,
+      done: 0,
+      total,
+      bytes_done: 0,
+      bytes_total: 0,
+      detail: None,
+      speed: 0,
+    }
+  }
+
+  pub(super) fn preparing(detail: Preparation) -> Self {
+    Self {
+      detail: Some(detail),
+      ..Self::stage(Stage::Preparing, 0)
+    }
+  }
 }
 
 /// Everything the update needs from the outside world.
@@ -185,7 +221,11 @@ pub trait UpdateEnv: Send + Sync {
   /// Download `param.src` to `param.dest`. When `param.sha1` is set the
   /// download must verify it and fail otherwise (`DownloadTask` does); the
   /// engine then only checks the size.
-  async fn fetch(&self, param: DownloadParam) -> USTBLResult<()>;
+  async fn fetch(
+    &self,
+    param: DownloadParam,
+    counters: Option<Arc<DownloadCounters>>,
+  ) -> USTBLResult<()>;
   /// Switch the instance to another loader version. Runs after the journal is
   /// written, so the instance files it rewrites are restored on failure.
   async fn switch_loader(&self, loader: &BaselineLoader) -> USTBLResult<()>;
@@ -910,7 +950,7 @@ pub(super) async fn read_remote_files(
       }
       _ => {
         let dest = scratch.join(&file.path);
-        stage_file(env, dest.clone(), file).await?;
+        stage_file(env, dest.clone(), file, None).await?;
         contents[index] = Some(fs::read(&dest).at(&dest).map_err(io_error)?);
       }
     }
@@ -1011,13 +1051,18 @@ fn pack_sessions(files: &[&RemoteFile]) -> Vec<(Arc<PackSession>, Vec<String>)> 
   sessions
 }
 
-async fn stage_file(env: &dyn UpdateEnv, dest: PathBuf, file: &RemoteFile) -> USTBLResult<()> {
+async fn stage_file(
+  env: &dyn UpdateEnv,
+  dest: PathBuf,
+  file: &RemoteFile,
+  counters: Option<Arc<DownloadCounters>>,
+) -> USTBLResult<()> {
   match &file.source {
     FileSource::Download(param) => {
       let mut param = (**param).clone();
       param.dest = dest.clone();
       param.sha1 = Some(file.key.sha1.clone());
-      env.fetch(param).await?;
+      env.fetch(param, counters).await?;
       // The download already checked the sha1; hashing again would read the
       // whole file for nothing.
       let size = fs::metadata(&dest).at(&dest).map_err(io_error)?.len();
@@ -1074,7 +1119,7 @@ pub(super) async fn materialize_remote_file(
   dest: PathBuf,
   file: &RemoteFile,
 ) -> USTBLResult<()> {
-  stage_file(env, dest, file).await
+  stage_file(env, dest, file, None).await
 }
 
 /// One unit of fetch work: a single downloaded file, a batch of entries of one
@@ -1162,7 +1207,12 @@ fn fetch_units<'a>(
 }
 
 /// Move originals aside and put the staged files in place.
-fn commit_files(root: &Path, operations: &[Operation], journal: &Journal) -> io::Result<()> {
+fn commit_files(
+  root: &Path,
+  operations: &[Operation],
+  journal: &Journal,
+  completed: &AtomicUsize,
+) -> io::Result<()> {
   let backup = backup_dir(root);
   // Refuse before the first move: a junction or symlink inside the instance
   // (or in the update dir) could redirect a write or a delete outside it.
@@ -1196,6 +1246,7 @@ fn commit_files(root: &Path, operations: &[Operation], journal: &Journal) -> io:
       }
       fs::copy(&source, &saved).at_in(&source, root)?;
       move_file(root, &source, &dest)?;
+      completed.fetch_add(1, Ordering::Relaxed);
       continue;
     }
     if op.had_original {
@@ -1216,6 +1267,7 @@ fn commit_files(root: &Path, operations: &[Operation], journal: &Journal) -> io:
         move_file(root, &staged, &target)?;
       }
     }
+    completed.fetch_add(1, Ordering::Relaxed);
   }
   Ok(())
 }
@@ -1449,13 +1501,7 @@ async fn run(env: &dyn UpdateEnv, request: &UpdateRequest) -> USTBLResult<()> {
   )
   .map_err(io_error)?;
   let wanted: Vec<&RemoteFile> = to_fetch.iter().map(|(file, _)| *file).collect();
-  env.report(Progress {
-    stage: Stage::Locating,
-    done: 0,
-    total: 1,
-    bytes_done: 0,
-    bytes_total: 0,
-  });
+  env.report(Progress::stage(Stage::Locating, 0));
   tokio::select! {
     biased;
     result = prepare_packs(&wanted) => result?,
@@ -1494,13 +1540,21 @@ async fn run(env: &dyn UpdateEnv, request: &UpdateRequest) -> USTBLResult<()> {
   }
   let sessions: Vec<Arc<PackSession>> =
     planned.iter().map(|(session, _)| session.clone()).collect();
-  env.report(Progress {
-    stage: Stage::Fetching,
+  let mut progress = Progress {
     done,
-    total,
     bytes_done,
     bytes_total,
-  });
+    ..Progress::stage(Stage::Fetching, total)
+  };
+  env.report(progress);
+  let counters = Arc::new(DownloadCounters::default());
+  let network_bytes = || {
+    counters.received.load(Ordering::Relaxed) + sessions.iter().map(|s| s.received()).sum::<u64>()
+  };
+  let mut rate = TransferRate::new(network_bytes());
+  let mut tick = tokio::time::interval(Duration::from_millis(250));
+  tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+  tick.reset();
   let fetching = Instant::now();
   // Driven by hand rather than with `buffer_unordered`: the combinator's
   // closure makes the future fail the `Send` check of the command handler.
@@ -1545,10 +1599,13 @@ async fn run(env: &dyn UpdateEnv, request: &UpdateRequest) -> USTBLResult<()> {
         FetchUnit::Archive(_, files) => files.iter().map(|(file, _)| file.key.size).sum(),
         FetchUnit::Group(_, group) => group.entries.iter().map(|file| file.entry.size).sum(),
       };
+      let counters = counters.clone();
       running.push(async move {
         let result: USTBLResult<()> = async {
           match &unit {
-            FetchUnit::Single(file, dest) => stage_file(env, dest.clone(), file).await,
+            FetchUnit::Single(file, dest) => {
+              stage_file(env, dest.clone(), file, Some(counters)).await
+            }
             FetchUnit::Archive(archive, files) => extract_archive_unit(env, archive, files).await,
             FetchUnit::Group(session, group) => {
               session.fetch_group(group).await?;
@@ -1574,6 +1631,15 @@ async fn run(env: &dyn UpdateEnv, request: &UpdateRequest) -> USTBLResult<()> {
     }
     let next = tokio::select! {
       biased;
+      _ = tick.tick() => {
+        let partial = counters.in_flight.load(Ordering::Relaxed);
+        env.report(Progress {
+          bytes_done: progress.bytes_done.saturating_add(partial).min(bytes_total),
+          speed: rate.sample(Instant::now(), network_bytes()),
+          ..progress
+        });
+        continue;
+      }
       next = running.next() => next,
       // Stop scheduling and drain what is in flight; `fetch` ends promptly.
       () = env.cancelled(), if first_error.is_none() => {
@@ -1596,15 +1662,8 @@ async fn run(env: &dyn UpdateEnv, request: &UpdateRequest) -> USTBLResult<()> {
           downloaded_bytes += bytes;
           downloads_finished = Some(fetching.elapsed());
         }
-        done += files;
-        bytes_done += bytes;
-        env.report(Progress {
-          stage: Stage::Fetching,
-          done,
-          total,
-          bytes_done,
-          bytes_total,
-        });
+        progress.done += files;
+        progress.bytes_done += bytes;
       }
       Err(error) => {
         // Stop scheduling, but drain in-flight work: blocking extractors cannot
@@ -1615,6 +1674,8 @@ async fn run(env: &dyn UpdateEnv, request: &UpdateRequest) -> USTBLResult<()> {
       }
     }
   };
+  env.report(progress);
+  drop(running);
   if let Some(elapsed) = downloads_finished {
     log::info!(
       "modpack download fetch: {downloaded_files} files, {downloaded_bytes} bytes, \
@@ -1666,13 +1727,8 @@ async fn run(env: &dyn UpdateEnv, request: &UpdateRequest) -> USTBLResult<()> {
       return Err(InstanceError::ModpackUpdateStale.into());
     }
   }
-  env.report(Progress {
-    stage: Stage::Applying,
-    done: 0,
-    total: request.operations.len(),
-    bytes_done: 0,
-    bytes_total: 0,
-  });
+  let mut applying = Progress::stage(Stage::Applying, request.operations.len());
+  env.report(applying);
   let ops: Vec<JournalOp> = request
     .operations
     .iter()
@@ -1737,22 +1793,36 @@ async fn run(env: &dyn UpdateEnv, request: &UpdateRequest) -> USTBLResult<()> {
     }
     let (root_owned, operations, snapshot) =
       (root.clone(), request.operations.clone(), journal.clone());
-    tokio::task::spawn_blocking(move || {
-      commit_files(&root_owned, &operations, &snapshot)?;
+    let completed = Arc::new(AtomicUsize::new(0));
+    let counter = completed.clone();
+    let mut commit = tokio::task::spawn_blocking(move || {
+      commit_files(&root_owned, &operations, &snapshot, &counter)?;
       prune_empty_dirs(&root_owned, &operations);
       Ok::<_, io::Error>(())
-    })
-    .await
-    .map_err(|e| crate::error::USTBLError(e.to_string()))?
-    .map_err(io_error)?;
-
-    env.report(Progress {
-      stage: Stage::Finalizing,
-      done: 0,
-      total: 1,
-      bytes_done: 0,
-      bytes_total: 0,
     });
+    // Keep the writer synchronous and the transaction non-cancellable.
+    // Sample it here so large updates don't emit one IPC event per file.
+    let mut tick = tokio::time::interval(Duration::from_millis(100));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+      let result = tokio::select! {
+        result = &mut commit => Some(result),
+        _ = tick.tick() => None,
+      };
+      let done = completed.load(Ordering::Relaxed);
+      if applying.done != done {
+        applying.done = done;
+        env.report(applying);
+      }
+      if let Some(result) = result {
+        result
+          .map_err(|e| crate::error::USTBLError(e.to_string()))?
+          .map_err(io_error)?;
+        break;
+      }
+    }
+
+    env.report(Progress::stage(Stage::Finalizing, 1));
     let mut origin = request.origin.clone();
     if origin.version_id.is_empty() {
       origin.loader_type = request.remote.loader.loader_type;
@@ -1817,11 +1887,8 @@ async fn run(env: &dyn UpdateEnv, request: &UpdateRequest) -> USTBLResult<()> {
       }
       finish_cleanup(root, true);
       env.report(Progress {
-        stage: Stage::Finalizing,
         done: 1,
-        total: 1,
-        bytes_done: 0,
-        bytes_total: 0,
+        ..Progress::stage(Stage::Finalizing, 1)
       });
       Ok(())
     }

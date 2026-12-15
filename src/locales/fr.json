@@ -746,6 +746,10 @@
     "installStage": {
       "waitingclient": "En attente du client du jeu",
       "preparing": "Préparation",
+      "manifest": "Récupération du manifeste",
+      "archive": "Téléchargement de l’archive du modpack",
+      "comparing": "Comparaison des fichiers locaux",
+      "finalizing": "Enregistrement de la mise à jour",
       "locating": "Recherche des fichiers",
       "fetching": "Récupération des fichiers",
       "applying": "Application des fichiers"
