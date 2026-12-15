@@ -23,14 +23,13 @@ use crate::instance::modpack::formats::manifest::{
   ModpackDownload, ModpackManifest, ModpackMetaInfo,
 };
 use crate::resource::helpers::curseforge::misc::{authenticated, has_official_api_key};
+use crate::resource::helpers::curseforge::website::{WebsiteFile, WEBSITE_BASE};
 use crate::resource::helpers::mcim::{
   acquire_mcim_api_permit_for, content_source_priority, curseforge_api_base, ContentSource,
 };
 use crate::resource::models::OtherResourceSource;
 use crate::tasks::download::DownloadParam;
 use crate::utils::web::ApiClient;
-
-const WEBSITE_BASE: &str = "https://www.curseforge.com/api/v1";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum MetadataSource {
@@ -58,7 +57,7 @@ fn unavailable(project_id: u64, file_id: u64, reason: String) -> USTBLError {
   ))
 }
 
-/// The website only supports individual file lookups, not bulk metadata or
+/// The website supports individual file lookups, not bulk metadata or
 /// project classification. Never turn a large manifest into a website crawl.
 fn metadata_sources(
   priority: &[ContentSource],
@@ -147,27 +146,9 @@ struct CurseForgeDataRes<T> {
   data: T,
 }
 
-/// The public file page uses a different schema and does not supply a digest.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct WebsiteFile {
-  id: u64,
-  project_id: u64,
-  file_name: String,
-  file_length: u64,
-  status: u32,
-}
-
 impl WebsiteFile {
   fn checked(self, project_id: u64, file_id: u64) -> Option<CurseForgeFileData> {
-    if self.project_id != project_id
-      || self.id != file_id
-      || self.status != 4 // Approved
-      || self.file_length == 0
-      || !crate::utils::fs::is_plain_file_name(Path::new(&self.file_name))
-    {
-      return None;
-    }
+    let url = self.download(project_id, file_id)?;
     Some(CurseForgeFileData {
       id: file_id,
       mod_id: project_id,
@@ -175,9 +156,7 @@ impl WebsiteFile {
       file_length: Some(self.file_length),
       // No trusted hash: bind the download to the very same official file,
       // not a reconstructed mirror URL. The archive reader hashes it locally.
-      download_url: Some(format!(
-        "{WEBSITE_BASE}/mods/{project_id}/files/{file_id}/download"
-      )),
+      download_url: Some(url),
       hashes: None,
     })
   }

@@ -234,9 +234,8 @@ impl RemoteModLookup for ModrinthLookup<'_> {
 /// [`RemoteModLookup`].
 #[allow(async_fn_in_trait)]
 pub trait CurseForgeModLookup {
-  /// `fingerprint -> mod id` for one batch. Fingerprints CurseForge answered
-  /// without are in `not_found`; if the lookup failed, nothing is known about
-  /// any of them and the outcome is empty.
+  /// Only explicitly unmatched fingerprints go into `not_found`. Missing or
+  /// malformed entries stay open for the next refresh.
   async fn mod_ids_by_fingerprint(&self, fingerprints: &[u32]) -> LookupOutcome<u32, u64>;
   /// Mods by id, with the same outcome rules as [`RemoteModLookup::projects`].
   async fn mods(&self, ids: &[u64]) -> LookupOutcome<u64, CurseForgeMod>;
@@ -343,27 +342,15 @@ struct CurseForgeLookup<'a> {
 
 impl CurseForgeModLookup for CurseForgeLookup<'_> {
   async fn mod_ids_by_fingerprint(&self, fingerprints: &[u32]) -> LookupOutcome<u32, u64> {
-    let mut outcome = LookupOutcome::default();
-    let Ok(matches) =
-      fetch_remote_resources_by_fingerprints_curseforge(self.app, fingerprints).await
-    else {
-      return outcome;
-    };
-    for fingerprint in fingerprints {
-      let mod_id = matches
-        .get(fingerprint)
-        .and_then(|file| file.resource_id.parse::<u64>().ok())
-        .filter(|id| *id != 0);
-      match mod_id {
-        Some(mod_id) => {
-          outcome.found.insert(*fingerprint, mod_id);
-        }
-        None => {
-          outcome.not_found.insert(*fingerprint);
-        }
-      }
+    let matches = fetch_remote_resources_by_fingerprints_curseforge(self.app, fingerprints).await;
+    LookupOutcome {
+      found: matches
+        .found
+        .into_iter()
+        .map(|(fp, file)| (fp, file.mod_id))
+        .collect(),
+      not_found: matches.not_found,
     }
-    outcome
   }
 
   async fn mods(&self, ids: &[u64]) -> LookupOutcome<u64, CurseForgeMod> {

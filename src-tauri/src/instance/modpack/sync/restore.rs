@@ -67,6 +67,7 @@ pub async fn restore_component_profile(
     .collect();
   let mut resolved = ResolvedProfile::resolve(
     client.inner(),
+    app.path().app_cache_dir().ok().as_deref(),
     &components,
     pack
       .mmc_pack

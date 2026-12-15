@@ -6,5 +6,6 @@ pub mod mcim;
 pub mod misc;
 pub mod mod_db;
 pub mod modrinth;
+pub(crate) mod source_fallback;
 pub mod translation;
 pub mod version_manifest;

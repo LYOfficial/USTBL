@@ -6,6 +6,7 @@
 //! without a CurseForge API key.
 
 pub mod misc;
+pub(crate) mod website;
 
 use crate::error::USTBLResult;
 use crate::resource::helpers::batch_lookup::{lookup_across_sources, LookupOutcome};
@@ -168,24 +169,86 @@ async fn fetch_file_page(
     }
   }
 
-  let results = fetch_curseforge_json::<CurseForgeListRes<CurseForgeFile>>(
-    app,
-    priority,
-    OtherResourceApiEndpoint::VersionPack,
-    Some(resource_id),
-    &params,
-  )
-  .await?;
-
-  Ok(results.data)
+  let params = &params;
+  super::source_fallback::first_available(priority, |source| async move {
+    let page = fetch_curseforge_json::<CurseForgeListRes<CurseForgeFile>>(
+      app,
+      &[source],
+      OtherResourceApiEndpoint::VersionPack,
+      Some(resource_id),
+      params,
+    )
+    .await?;
+    Ok(page.data)
+  })
+  .await
 }
 
 pub async fn fetch_resource_version_packs_curseforge(
   app: &AppHandle,
   query: &OtherResourceVersionPackQuery,
+  modpack: bool,
 ) -> USTBLResult<Vec<OtherResourceVersionPack>> {
   let priority = content_source_priority(app);
+  if !modpack || has_official_api_key() {
+    return versions_from(app, query, &priority).await;
+  }
+  // The website can supply missing versions, while the API provides hashes
+  // and optional-file previews. Merge only exact matches on the same line.
+  let mut packs = HashMap::<String, Vec<OtherResourceFileInfo>>::new();
+  let mut failure = None;
+  for source in priority {
+    let result = match source {
+      ContentSource::Official => website::browse(app, query).await,
+      ContentSource::Mcim => versions_from(app, query, &[source]).await,
+    };
+    match result {
+      Ok(list) => {
+        for pack in list {
+          let entries = packs.entry(pack.name).or_default();
+          for item in pack
+            .items
+            .into_iter()
+            .filter(|v| !v.update_excluded && v.resource_id == query.resource_id)
+          {
+            if let Some(old) = entries
+              .iter_mut()
+              .find(|v| v.file_id == item.file_id && v.loader == item.loader)
+            {
+              if old.file_name == item.file_name && old.sha1.is_empty() && !item.sha1.is_empty() {
+                *old = item;
+              }
+            } else {
+              entries.push(item);
+            }
+          }
+        }
+      }
+      Err(e) => failure = Some(e),
+    }
+  }
+  let mut list: Vec<_> = packs
+    .into_iter()
+    .filter(|(_, items)| !items.is_empty())
+    .map(|(name, mut items)| {
+      items.sort_by(|a, b| b.file_date.cmp(&a.file_date));
+      OtherResourceVersionPack { name, items }
+    })
+    .collect();
+  if list.is_empty() {
+    if let Some(e) = failure {
+      return Err(e);
+    }
+  }
+  list.sort_by(version_pack_sort);
+  Ok(list)
+}
 
+pub(crate) async fn versions_from(
+  app: &AppHandle,
+  query: &OtherResourceVersionPackQuery,
+  priority: &[ContentSource],
+) -> USTBLResult<Vec<OtherResourceVersionPack>> {
   let OtherResourceVersionPackQuery {
     resource_id,
     mod_loader,
@@ -220,36 +283,30 @@ pub async fn fetch_resource_version_packs_curseforge(
 
   let mut files: Vec<CurseForgeFile> = Vec::new();
   let mut seen_ids: HashSet<u64> = HashSet::new();
-  let mut last_error = None;
   // A major version can expand into a dozen exact versions, so requests are
   // issued in small batches to stay polite to the mirror.
   for batch in requests.chunks(MAX_CONCURRENT_REQUESTS) {
     let results = futures::future::join_all(
       batch
         .iter()
-        .map(|request| fetch_file_page(app, &priority, resource_id, mod_loader, request)),
+        .map(|request| fetch_file_page(app, priority, resource_id, mod_loader, request)),
     )
     .await;
 
-    for result in results {
-      match result {
-        Ok(page_files) => {
-          for file in page_files {
-            if seen_ids.insert(file.id) {
-              files.push(file);
-            }
-          }
+    for (request, result) in batch.iter().zip(results) {
+      // A short unfiltered page proves there is no next page. Otherwise a
+      // failed page is not an empty one: never return a truncated success.
+      let page = result?;
+      let last = request.game_version.is_none() && page.len() < PAGE_SIZE_MAX as usize;
+      for file in page {
+        if seen_ids.insert(file.id) {
+          files.push(file);
         }
-        Err(error) => last_error = Some(error),
+      }
+      if last {
+        break;
       }
     }
-  }
-
-  if files.is_empty() {
-    if let Some(error) = last_error {
-      return Err(error);
-    }
-    return Ok(Vec::new());
   }
 
   let mut packs: HashMap<String, Vec<OtherResourceFileInfo>> = HashMap::new();
@@ -260,7 +317,7 @@ pub async fn fetch_resource_version_packs_curseforge(
     if versions.is_empty() {
       // Files without a parseable Minecraft version still belong to the single
       // requested version when the caller asked for exactly one.
-      if let Some(single) = requested_versions.first() {
+      if let [single] = requested_versions.as_slice() {
         packs.entry(single.clone()).or_default().push(file_info);
       }
       continue;
@@ -346,69 +403,67 @@ fn index_exact_matches(
     .collect()
 }
 
-/// Resolve up to [`FINGERPRINTS_BATCH_SIZE`] fingerprints with one
-/// `POST /fingerprints` per source; the caller splits larger lists and runs the
-/// batches in parallel. A fingerprint the first source lacks is asked again, in
-/// one request, from the next source; there is no per-file fallback. A
-/// fingerprint missing from the result is unknown to the last source that
-/// answered. If a fingerprint could not be settled because every request that
-/// would have done so failed, the whole batch fails instead.
-///
-/// Misses are not retried against the same source after a pause: without an API
-/// key MCIM is the only source, and a local jar that is simply not on CurseForge
-/// is the common case, so a retry would only add latency to every lookup.
-pub async fn fetch_remote_resources_by_fingerprints_curseforge(
+/// A partial response is not a negative result. Only an explicit miss from
+/// the final source can be cached; keep earlier hits even if that source fails.
+fn fingerprint_reply(
+  response: CurseForgeFingerprintRes,
+  asked: &[u32],
+) -> LookupOutcome<u32, CurseForgeFile> {
+  let data = response.data;
+  let mut found = index_exact_matches(data.exact_matches, asked);
+  found.retain(|_, file| file.id != 0 && file.mod_id != 0);
+  let mut not_found = HashSet::new();
+  if data.is_cache_built != Some(false) {
+    not_found.extend(
+      data
+        .unmatched_fingerprints
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|fp| asked.contains(fp) && !found.contains_key(fp)),
+    );
+  }
+  LookupOutcome { found, not_found }
+}
+
+pub(crate) async fn fetch_remote_resources_by_fingerprints_curseforge(
   app: &AppHandle,
   fingerprints: &[u32],
-) -> USTBLResult<HashMap<u32, OtherResourceFileInfo>> {
-  let sources: Vec<ContentSource> = content_source_priority(app)
-    .into_iter()
-    .filter(|source| *source != ContentSource::Official || has_official_api_key())
-    .collect();
-  if sources.is_empty() {
-    return Err(ResourceError::NoDownloadApi.into());
-  }
+) -> LookupOutcome<u32, CurseForgeFile> {
   let client = app.state::<ApiClient>();
-
-  let outcome = lookup_across_sources(&sources, fingerprints, |source, asked: Vec<u32>| {
-    let client = &client;
-    async move {
-      let url = misc::get_curseforge_api(source, OtherResourceApiEndpoint::FromLocal, None).ok()?;
-      let body = CurseForgeFingerprintsBody {
-        fingerprints: asked.clone(),
-      };
-      match make_curseforge_request::<CurseForgeFingerprintRes, CurseForgeFingerprintsBody>(
-        client,
-        &url,
-        source,
-        OtherResourceRequestType::Post(&body),
-      )
-      .await
-      {
-        Ok(response) => Some(index_exact_matches(response.data.exact_matches, &asked)),
-        Err(error) => {
-          log::warn!(
-            "CurseForge fingerprint lookup via {:?} failed: {:?}",
-            source,
-            error
-          );
-          None
-        }
-      }
+  let mut outcome = LookupOutcome::default();
+  for source in content_source_priority(app) {
+    if source == ContentSource::Official && !has_official_api_key() {
+      continue;
     }
-  })
-  .await;
-
-  if outcome.found.len() + outcome.not_found.len() < fingerprints.len() {
-    return Err(ResourceError::NetworkError.into());
+    let asked: Vec<u32> = fingerprints
+      .iter()
+      .copied()
+      .filter(|fp| !outcome.found.contains_key(fp))
+      .collect();
+    if asked.is_empty() {
+      break;
+    }
+    outcome.not_found.clear();
+    let Ok(url) = misc::get_curseforge_api(source, OtherResourceApiEndpoint::FromLocal, None)
+    else {
+      continue;
+    };
+    let body = CurseForgeFingerprintsBody {
+      fingerprints: asked,
+    };
+    match make_curseforge_request::<CurseForgeFingerprintRes, CurseForgeFingerprintsBody>(
+      &client,
+      &url,
+      source,
+      OtherResourceRequestType::Post(&body),
+    )
+    .await
+    {
+      Ok(response) => outcome.extend(fingerprint_reply(response, &body.fingerprints)),
+      Err(error) => log::warn!("CurseForge fingerprint lookup via {source:?} failed: {error:?}"),
+    }
   }
-  Ok(
-    outcome
-      .found
-      .into_iter()
-      .map(|(fingerprint, file)| (fingerprint, OtherResourceFileInfo::from(&file)))
-      .collect(),
-  )
+  outcome
 }
 
 /// Mods per `POST /mods` request. Kept small for the same reason as
@@ -490,10 +545,14 @@ pub async fn fetch_remote_resource_by_local_curseforge(
 
   // A fingerprint miss is not a transport failure: the file simply is not on
   // CurseForge, so report it as a parse miss for the caller to ignore.
-  fetch_remote_resources_by_fingerprints_curseforge(app, &[fingerprint])
-    .await?
-    .remove(&fingerprint)
-    .ok_or_else(|| ResourceError::ParseError.into())
+  let result = fetch_remote_resources_by_fingerprints_curseforge(app, &[fingerprint]).await;
+  if let Some(file) = result.found.get(&fingerprint) {
+    Ok(OtherResourceFileInfo::from(file))
+  } else if result.not_found.contains(&fingerprint) {
+    Err(ResourceError::ParseError.into())
+  } else {
+    Err(ResourceError::NetworkError.into())
+  }
 }
 
 #[cfg(test)]
@@ -531,6 +590,28 @@ mod tests {
     let reply: CurseForgeFingerprintRes = serde_json::from_str(json).unwrap();
     let requested = vec![1481194740, 12345];
     (reply.data.exact_matches, requested)
+  }
+
+  #[test]
+  fn missing_or_incomplete_fingerprints_are_not_cached_as_misses() {
+    for built in [true, false] {
+      let reply = serde_json::from_value(serde_json::json!({"data":{
+        "isCacheBuilt":built,
+        "exactMatches":[{"file":{"id":1,"modId":2,"fileFingerprint":11}}, {"file":{"id":3,"fileFingerprint":12}}],
+        "unmatchedFingerprints":[11,13,99]
+      }})).unwrap();
+      let result = fingerprint_reply(reply, &[11, 12, 13, 14]);
+      assert_eq!(result.found.len(), 1);
+      assert_eq!(result.found[&11].mod_id, 2);
+      assert_eq!(
+        result.not_found,
+        if built {
+          HashSet::from([13])
+        } else {
+          HashSet::new()
+        }
+      );
+    }
   }
 
   #[test]

@@ -210,7 +210,12 @@ const DownloadSpecificResourceModal: React.FC<
     gameVersion?: string
   ) => {
     if (resource.type === OtherResourceType.ModPack) {
-      if (!item.sha1) {
+      const canResolveOriginal =
+        resource.source === OtherResourceSource.CurseForge &&
+        /^[1-9]\d*$/.test(item.resourceId) &&
+        /^[1-9]\d*$/.test(item.fileId) &&
+        !item.updateExcluded;
+      if (!item.sha1 && !canResolveOriginal) {
         toast({
           title: t("DownloadSpecificResourceModal.error.missingSha1"),
           status: "error",
@@ -345,7 +350,8 @@ const DownloadSpecificResourceModal: React.FC<
         resourceId,
         modLoader,
         gameVersions,
-        downloadSource
+        downloadSource,
+        resource.type === OtherResourceType.ModPack
       )
         .then((response) => {
           if (response.status === "success") {
@@ -364,7 +370,7 @@ const DownloadSpecificResourceModal: React.FC<
           setIsLoadingVersionPacks(false);
         });
     },
-    [toast]
+    [resource.type, toast]
   );
 
   const reFetchVersionPacks = useCallback(() => {

@@ -23,7 +23,8 @@ use crate::instance::modpack::formats::manifest::{
   list_override_entries, parse_platform_manifest, ManifestBox, ModpackDownload, ModpackManifest,
 };
 use crate::instance::modpack::formats::multimc::MultiMcManifest;
-use crate::resource::commands::fetch_resource_version_packs;
+use crate::resource::helpers::mcim::{content_source_priority, ContentSource};
+use crate::resource::helpers::{curseforge, modrinth};
 use crate::resource::models::{
   OtherResourceFileInfo, OtherResourceSource, OtherResourceVersionPackQuery,
 };
@@ -45,6 +46,7 @@ mod archives;
 mod campus;
 mod light_check;
 mod network;
+mod platform;
 
 pub use archives::*;
 pub use campus::*;
@@ -60,6 +62,8 @@ const ALL_FILTER: &str = "All";
 pub enum Payload {
   /// A Modrinth or CurseForge modpack archive.
   Archive { url: String, sha1: String },
+  /// A public listing can establish an update without supplying a digest.
+  CurseForgeFile { project: u64, file: u64 },
   /// A campus version, manifest included.
   Campus(Box<CampusVersion>),
 }
@@ -121,21 +125,21 @@ fn loader_matches(listed: Option<&str>, wanted: ModLoaderType) -> bool {
 /// Files flagged `update_excluded` (Modrinth additional files, CurseForge server
 /// packs) are not candidates.
 fn select_update(
-  items: Vec<OtherResourceFileInfo>,
+  items: impl AsRef<[OtherResourceFileInfo]>,
   loader: ModLoaderType,
   current_id: &str,
 ) -> Option<OtherResourceFileInfo> {
-  let candidates: Vec<OtherResourceFileInfo> = items
-    .into_iter()
-    .filter(|item| !item.update_excluded && loader_matches(item.loader.as_deref(), loader))
-    .collect();
-  let best = candidates
+  let mut candidates = items
+    .as_ref()
     .iter()
+    .filter(|item| !item.update_excluded && loader_matches(item.loader.as_deref(), loader));
+  let best = candidates
+    .clone()
     .max_by(|a, b| a.file_date.cmp(&b.file_date))?;
   if best.file_id == current_id {
     return None;
   }
-  if let Some(current) = candidates.iter().find(|item| item.file_id == current_id) {
+  if let Some(current) = candidates.find(|item| item.file_id == current_id) {
     if current.file_date >= best.file_date {
       return None;
     }
@@ -198,43 +202,11 @@ pub(super) async fn latest_version(
     }
     // A local import has no remote: nothing is asked and nothing is newer.
     OriginPlatform::Local => Ok(None),
-    OriginPlatform::Modrinth => platform_latest(app, origin, OtherResourceSource::Modrinth).await,
+    OriginPlatform::Modrinth => platform::latest(app, origin, OtherResourceSource::Modrinth).await,
     OriginPlatform::CurseForge => {
-      platform_latest(app, origin, OtherResourceSource::CurseForge).await
+      platform::latest(app, origin, OtherResourceSource::CurseForge).await
     }
   }
-}
-
-async fn platform_latest(
-  app: &AppHandle,
-  origin: &InstanceOrigin,
-  source: OtherResourceSource,
-) -> USTBLResult<Option<LatestVersion>> {
-  let packs = fetch_resource_version_packs(
-    app.clone(),
-    source,
-    OtherResourceVersionPackQuery {
-      resource_id: origin.project_id.clone(),
-      mod_loader: ALL_FILTER.into(),
-      game_versions: vec![origin.game_version.clone()],
-    },
-  )
-  .await?;
-  let items = packs.into_iter().flat_map(|pack| pack.items).collect();
-  let Some(item) = select_update(items, origin.loader_type, &origin.version_id) else {
-    return Ok(None);
-  };
-  if item.download_url.is_empty() || item.sha1.is_empty() {
-    return Err(InstanceError::ModpackUpdateRemoteInvalid.into());
-  }
-  Ok(Some(LatestVersion {
-    version_id: item.file_id,
-    label: item.name,
-    payload: Some(Payload::Archive {
-      url: item.download_url,
-      sha1: item.sha1.to_lowercase(),
-    }),
-  }))
 }
 
 /// Fetch whatever the new version needs to be described file by file. The
@@ -258,6 +230,9 @@ pub(super) async fn resolve_remote(
       .as_ref()
       .ok_or(InstanceError::ModpackUpdateRemoteInvalid)?;
     let (remote, archive) = match payload {
+      Payload::CurseForgeFile { .. } => {
+        return Err(InstanceError::ModpackUpdateRemoteInvalid.into())
+      }
       Payload::Archive { sha1, .. } if origin.platform == OriginPlatform::Local => {
         // The import copied the archive here and nothing else has it: when it
         // is gone or changed there is nothing to fetch it from.

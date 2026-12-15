@@ -90,7 +90,7 @@ pub(crate) async fn loader_versions(
     get_source_priority_list(&launcher_config)
   };
   // A nonempty but stale index still misses a pack's pinned loader.
-  crate::resource::helpers::loader_meta::first_available(&priority_list, |source| async move {
+  crate::resource::helpers::source_fallback::first_available(&priority_list, |source| async move {
     let mut versions = match mod_loader_type {
       ModLoaderType::Cleanroom => {
         get_cleanroom_meta_by_game_version(app, &[source], game_version).await?
@@ -156,11 +156,12 @@ pub async fn fetch_resource_version_packs(
   app: AppHandle,
   download_source: OtherResourceSource,
   query: OtherResourceVersionPackQuery,
+  modpack: Option<bool>,
 ) -> USTBLResult<Vec<OtherResourceVersionPack>> {
   match download_source {
     OtherResourceSource::Modrinth => Ok(fetch_resource_version_packs_modrinth(&app, &query).await?),
     OtherResourceSource::CurseForge => {
-      Ok(fetch_resource_version_packs_curseforge(&app, &query).await?)
+      fetch_resource_version_packs_curseforge(&app, &query, modpack.unwrap_or_default()).await
     }
     _ => Err(ResourceError::NoDownloadApi.into()),
   }

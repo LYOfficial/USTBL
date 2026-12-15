@@ -273,18 +273,48 @@ fn this_process_is_alive() {
 
 #[test]
 fn fixed_target_builds_an_archive_latest_without_a_platform_check() {
-  let latest = latest_from_install_target(InstallTarget {
-    version_id: "file-42".into(),
-    label: "Release 42".into(),
-    url: "https://example.test/pack.mrpack".into(),
-    sha1: "abc".into(),
-  });
+  let latest = latest_from_install_target(
+    InstallTarget {
+      version_id: "file-42".into(),
+      label: "Release 42".into(),
+      url: "https://example.test/pack.mrpack".into(),
+      sha1: "abc".into(),
+    },
+    &platform_origin(ModLoaderType::Fabric),
+  )
+  .unwrap();
   assert_eq!(latest.version_id, "file-42");
   assert_eq!(latest.label, "Release 42");
   assert_eq!(
     latest.archive_ref(),
     Some(("abc", "https://example.test/pack.mrpack"))
   );
+}
+
+#[test]
+fn hashless_first_install_ignores_the_listing_url_and_keeps_the_picked_file() {
+  let origin = InstanceOrigin {
+    platform: OriginPlatform::CurseForge,
+    project_id: "925200".into(),
+    ..platform_origin(ModLoaderType::NeoForge)
+  };
+  let latest = latest_from_install_target(
+    InstallTarget {
+      version_id: "10130060".into(),
+      label: "8.7".into(),
+      url: "https://example.test/wrong.zip".into(),
+      sha1: String::new(),
+    },
+    &origin,
+  )
+  .unwrap();
+  assert!(matches!(
+    latest.payload,
+    Some(Payload::CurseForgeFile {
+      project: 925200,
+      file: 10130060
+    })
+  ));
 }
 
 #[test]

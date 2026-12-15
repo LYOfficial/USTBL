@@ -71,15 +71,26 @@ pub(super) fn is_campus_install(
     ) && record.is_some_and(|record| record.target.is_some())
 }
 
-pub(super) fn latest_from_install_target(target: InstallTarget) -> LatestVersion {
-  LatestVersion {
-    version_id: target.version_id,
-    label: target.label,
-    payload: Some(Payload::Archive {
+pub(super) fn latest_from_install_target(
+  target: InstallTarget,
+  origin: &InstanceOrigin,
+) -> USTBLResult<LatestVersion> {
+  let payload = if origin.platform == OriginPlatform::CurseForge && target.sha1.is_empty() {
+    Payload::CurseForgeFile {
+      project: origin.project_id.parse()?,
+      file: target.version_id.parse()?,
+    }
+  } else {
+    Payload::Archive {
       url: target.url,
       sha1: target.sha1,
-    }),
-  }
+    }
+  };
+  Ok(LatestVersion {
+    version_id: target.version_id,
+    label: target.label,
+    payload: Some(payload),
+  })
 }
 
 pub(super) fn rewrite_install_record(

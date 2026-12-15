@@ -15,6 +15,16 @@ pub(super) fn creation_origin(
   let input = input?;
   let (loader_type, follow) = match input.platform {
     OriginPlatform::Campus if input.expected_sha1.is_empty() => (loader_type, true),
+    // For a pinned CurseForge file the install can obtain the original from
+    // the public site, even if the resource API did not supply a digest.
+    OriginPlatform::CurseForge
+      if input.expected_sha1.is_empty()
+        && [&input.project_id, &input.version_id]
+          .iter()
+          .all(|id| id.parse::<u64>().is_ok_and(|n| n > 0)) =>
+    {
+      (input.loader_type, true)
+    }
     OriginPlatform::Modrinth | OriginPlatform::CurseForge
       if !input.version_id.is_empty() && !input.expected_sha1.is_empty() =>
     {
