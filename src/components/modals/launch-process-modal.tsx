@@ -36,7 +36,6 @@ import { LaunchServiceError } from "@/enums/service-error";
 import { InstanceSummary } from "@/models/instance/misc";
 import { LaunchSelection } from "@/models/launch";
 import { ResponseError } from "@/models/response";
-import { JavaInfo } from "@/models/system-info";
 import { AccountService } from "@/services/account";
 import { LaunchService } from "@/services/launch";
 import { isVustbPlayer } from "@/utils/account";
@@ -68,7 +67,7 @@ const LaunchProcessModal: React.FC<LaunchProcessModal> = ({
   const [errorPaused, setErrorPaused] = useState<boolean>(false);
   const [errorDesc, setErrorDesc] = useState<string>("");
   const [activeStep, setActiveStep] = useState<number>(0);
-  const [selectedJava, setSelectedJava] = useState<JavaInfo>();
+  const [selection, setSelection] = useState<LaunchSelection>();
   const previousStep = useRef<number>(-1);
   // Issued by step 1; every later step and the cancel command act on this launch only.
   const launchingIdRef = useRef<number | null>(null);
@@ -109,7 +108,7 @@ const LaunchProcessModal: React.FC<LaunchProcessModal> = ({
             LaunchService.cancelLaunchProcess(data.launchingId);
             return false;
           }
-          setSelectedJava(data.java);
+          setSelection(data);
           return true;
         },
         onResCallback: (data: any) => {},
@@ -120,10 +119,20 @@ const LaunchProcessModal: React.FC<LaunchProcessModal> = ({
               status: "warning",
             });
           }
-          if (error.raw_error === LaunchServiceError.NoSuitableJava) {
+          if (
+            error.raw_error === LaunchServiceError.NoSuitableJava ||
+            error.raw_error === LaunchServiceError.Java25Required ||
+            error.raw_error === LaunchServiceError.CleanroomBootstrapJava ||
+            String(error.raw_error).startsWith(
+              `${LaunchServiceError.JavaRuntimeMismatch}:`
+            )
+          ) {
             openGenericConfirmDialog({
               title: t("NoSuitableJavaDialog.title"),
-              body: t("NoSuitableJavaDialog.body"),
+              body:
+                error.raw_error === LaunchServiceError.NoSuitableJava
+                  ? t("NoSuitableJavaDialog.body")
+                  : error.details,
               onOKCallback: () => {
                 router.push("/settings/java");
                 closeSharedModal("launch");
@@ -389,7 +398,7 @@ const LaunchProcessModal: React.FC<LaunchProcessModal> = ({
                     }
                   />
                 </StepIndicator>
-                <Box flexShrink="0">
+                <Box minW="0">
                   <StepTitle>
                     <HStack>
                       <Text>{t(`LaunchProcessModal.step.${step.label}`)}</Text>
@@ -403,11 +412,14 @@ const LaunchProcessModal: React.FC<LaunchProcessModal> = ({
                       {errorDesc}
                     </StepDescription>
                   )}
-                  {index === 0 && selectedJava && (
+                  {index === 0 && selection && (
                     <StepDescription>
                       {t("LaunchProcessModal.step.selectedJava", {
-                        name: selectedJava.name,
+                        name: selection.java.name,
                       })}
+                      {selection.runtime === "direct" && " · Cleanroom"}
+                      {selection.runtime === "bootstrap" &&
+                        " · Cleanroom Relauncher"}
                     </StepDescription>
                   )}
                 </Box>

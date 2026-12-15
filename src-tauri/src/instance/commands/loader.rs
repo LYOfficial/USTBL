@@ -181,7 +181,10 @@ pub(super) async fn finish_mod_loader_install_inner(
       }
       if install_profile_dir.exists() {
         let install_profile = load_json_async::<InstallProfile>(&install_profile_dir).await?;
-        execute_processors(app, &instance, &client_info, &install_profile).await?;
+        // Some Forge installers (including 1.12.2) have no client steps.
+        if !install_profile.processors.is_empty() {
+          execute_processors(app, &instance, &client_info, &install_profile).await?;
+        }
       }
     }
     if steps.optifine {

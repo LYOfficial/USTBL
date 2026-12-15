@@ -188,8 +188,7 @@ test("install and update localisers show file errors and keep old strings workin
   );
 });
 
-test("the response handler turns a file error into the localised details", async () => {
-  const t = translator("zh-Hans");
+async function failedResponse(t, domain, method, text) {
   const { responseHandler } = load("src/utils/response.ts", (name) =>
     name === "i18next"
       ? { t }
@@ -203,15 +202,35 @@ test("the response handler turns a file error into the localised details", async
               ? load("src/enums/service-error.ts")
               : {}
   );
-  const text = wire("DISK_FULL", "mods\\a.jar", "full");
   const descriptor = {
     value: async () => {
       throw text;
     },
   };
-  responseHandler("instance")({}, "applyModpackUpdate", descriptor);
-  const response = await descriptor.value();
+  responseHandler(domain)({}, method, descriptor);
+  return descriptor.value();
+}
+
+test("the response handler turns a file error into the localised details", async () => {
+  const t = translator("zh-Hans");
+  const text = wire("DISK_FULL", "mods\\a.jar", "full");
+  const response = await failedResponse(t, "instance", "applyModpackUpdate", text);
   assert.equal(response.status, "error");
   assert.equal(response.raw_error, text);
   assert.equal(response.details, fileError.localizeFileError(t, text));
+});
+
+test("Java selection errors display the declared set or minimum in every locale", async () => {
+  for (const lang of locales) {
+    for (const versions of ["17 / 21 / 25 / 26", "25+"]) {
+      const text = `JAVA_RUNTIME_MISMATCH:${versions}`;
+      const response = await failedResponse(translator(lang), "launch", "selectSuitableJRE", text);
+      assert.equal(response.raw_error, text);
+      assert.ok(response.details.includes(versions), lang);
+      assert.doesNotMatch(response.details, /JAVA_RUNTIME_MISMATCH|\{\{/);
+    }
+  }
+  const text = "JAVA_RUNTIME_MISMATCH:bad value";
+  const response = await failedResponse(translator("en"), "launch", "selectSuitableJRE", text);
+  assert.equal(response.details, text);
 });

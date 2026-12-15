@@ -266,9 +266,11 @@ fn last_matching_library_rule_wins() {
   let file = archive(&temp, ".minecraft");
   let mut zip = ZipFiles::new(&file, "pack/").unwrap();
   let raw = serde_json::json!({"name":"test:excluded:1", "rules":[{"action":"allow"},{"action":"disallow","os":{"name":host_os()}}]});
-  assert!(normalize_library(&raw, &mut zip, &temp.0, &mut Vec::new())
-    .unwrap()
-    .is_none());
+  assert!(
+    normalize_library(&raw, &mut zip, Some(&temp.0), &mut Vec::new())
+      .unwrap()
+      .is_none()
+  );
 }
 
 #[tokio::test]
@@ -354,7 +356,7 @@ fn declared_download_path_and_absolute_url_are_preserved() {
   let file = archive(&temp, ".minecraft");
   let mut zip = ZipFiles::new(&file, "pack/").unwrap();
   let raw = serde_json::json!({"name":"test:dependency:1", "MMC-absoluteUrl":"https://example.invalid/custom.jar", "downloads":{"artifact":{"path":"custom/dependency.jar"}}});
-  let lib = normalize_library(&raw, &mut zip, &temp.0, &mut Vec::new())
+  let lib = normalize_library(&raw, &mut zip, Some(&temp.0), &mut Vec::new())
     .unwrap()
     .unwrap();
   let artifact = lib.downloads.unwrap().artifact.unwrap();
@@ -384,7 +386,7 @@ fn a_real_native_library_keeps_its_declared_artifact_and_selected_classifier() {
       "natives-elsewhere": {"path":"test/platform/1/platform-1-natives-elsewhere.jar","url":"https://libraries.example/e.jar"}
     }),
   );
-  let lib = normalize_library(&raw, &mut zip, &temp.0, &mut Vec::new())
+  let lib = normalize_library(&raw, &mut zip, Some(&temp.0), &mut Vec::new())
     .unwrap()
     .unwrap();
   let downloads = lib.downloads.unwrap();
@@ -420,7 +422,7 @@ fn a_native_library_artifact_cannot_leave_the_libraries_directory() {
       selected.clone(),
     );
     assert!(
-      normalize_library(&raw, &mut zip, &temp.0, &mut Vec::new()).is_err(),
+      normalize_library(&raw, &mut zip, Some(&temp.0), &mut Vec::new()).is_err(),
       "artifact path {path:?} was accepted"
     );
   }
@@ -429,7 +431,7 @@ fn a_native_library_artifact_cannot_leave_the_libraries_directory() {
     serde_json::json!({"path":"a/b.jar","url":"file:///etc/passwd"}),
     selected,
   );
-  assert!(normalize_library(&raw, &mut zip, &temp.0, &mut Vec::new()).is_err());
+  assert!(normalize_library(&raw, &mut zip, Some(&temp.0), &mut Vec::new()).is_err());
 }
 
 #[test]
@@ -444,7 +446,7 @@ fn unselected_native_classifiers_with_unsafe_paths_are_dropped() {
       "natives-elsewhere": {"path":"../../../evil.jar","url":"https://libraries.example/e.jar"}
     }),
   );
-  let lib = normalize_library(&raw, &mut zip, &temp.0, &mut Vec::new())
+  let lib = normalize_library(&raw, &mut zip, Some(&temp.0), &mut Vec::new())
     .unwrap()
     .unwrap();
   let classifiers = lib.downloads.unwrap().classifiers.unwrap();

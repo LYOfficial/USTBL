@@ -12,6 +12,10 @@ pub enum LaunchError {
   LaunchInstanceInstalling,
   ModLoaderNotInstalled,
   NoSuitableJava,
+  InvalidCleanroomPack,
+  CleanroomBootstrapJava,
+  JavaRuntimeMismatch,
+  Java25Required,
   SelectedJavaUnavailable,
   GameFilesIncomplete,
   SetProcessPriorityFailed,
@@ -31,6 +35,7 @@ impl std::error::Error for LaunchError {}
 pub struct LaunchSelection {
   pub launching_id: u64,
   pub java: JavaInfo,
+  pub runtime: crate::launch::helpers::cleanroom::Runtime,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, SmartDefault)]

@@ -18,9 +18,12 @@ fn load_versions(app: &AppHandle, path: &str, from_cache: bool) -> Vec<String> {
     get_app_resource_filepath(app, path).ok()
   };
 
-  // Read & split lines, or return an empty vec
+  // A missing resource directory must not make two known versions compare
+  // equal offline (e.g. 1.21.1 and the first version requiring Java 25).
   list_file_path
     .and_then(|p| fs::read_to_string(p).ok())
+    .filter(|content| !content.trim().is_empty())
+    .or_else(|| (!from_cache).then(|| include_str!("../../../assets/game/versions.txt").to_owned()))
     .map(|content| content.lines().map(|l| l.trim().to_string()).collect())
     .unwrap_or_default()
 }

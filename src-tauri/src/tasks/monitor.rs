@@ -334,6 +334,32 @@ impl TaskMonitor {
     }
   }
 
+  /// A queued group drains even if a transfer failed. Conversely, cancelling
+  /// a single queued job can leave the group started with no future to drain it.
+  /// Use the original task IDs when a caller needs every file before continuing.
+  pub fn download_batch_status(&self, batch: &PTaskGroupDesc) -> GEventStatus {
+    let Ok(handles) = self.phs.read() else {
+      return GEventStatus::Failed;
+    };
+    let mut status = GEventStatus::Completed;
+    for task in &batch.task_descs {
+      let Some(handle) = handles.get(&task.task_id) else {
+        return GEventStatus::Cancelled;
+      };
+      let Ok(handle) = handle.read() else {
+        return GEventStatus::Failed;
+      };
+      match handle.desc.status {
+        PStatus::Failed => return GEventStatus::Failed,
+        PStatus::Cancelled => return GEventStatus::Cancelled,
+        PStatus::Stopped => return GEventStatus::Stopped,
+        PStatus::Waiting | PStatus::InProgress => status = GEventStatus::Started,
+        PStatus::Completed => {}
+      }
+    }
+    status
+  }
+
   /// Puts tasks that a job drives itself on the task list as a group.
   pub fn register_job_group(&self, task_group: &str, handles: &[Arc<RwLock<PTaskHandle>>]) {
     self.register_job_group_inner(task_group, handles, None);

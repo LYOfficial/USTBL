@@ -2422,6 +2422,10 @@
             "INSTANCE_NOT_FOUND_BY_ID": "ID d'instance introuvable",
             "LAUNCH_INSTANCE_INSTALLING": "L’installation du modpack est inachevée pour cette instance. Terminez-la dans les tâches de téléchargement et d’envoi avant de lancer le jeu.",
             "NO_SUITABLE_JAVA": "Aucun environnement Java approprié disponible",
+            "INVALID_CLEANROOM_PACK": "Impossible de charger une version de Cleanroom compatible. Vérifiez l’archive MMC locale et son chemin dans cleanroom_relauncher.cfg, ou sélectionnez Java 8 manuellement pour utiliser Relauncher.",
+            "CLEANROOM_BOOTSTRAP_JAVA": "Cleanroom Relauncher nécessite Java 8 à partir de la mise à jour 331. Ajoutez ou sélectionnez cette version, puis choisissez la version de Java du jeu dans Relauncher.",
+            "JAVA25_REQUIRED": "Un mod activé contient du bytecode Java 25. Ajoutez Java 25 ou sélectionnez manuellement une version compatible dans les paramètres de l’instance.",
+            "JAVA_RUNTIME_MISMATCH": "Versions de Java compatibles : {{versions}}. Ajoutez ou sélectionnez l’une de ces versions, ou activez la sélection automatique.",
             "SELECTED_JAVA_UNAVAILABLE": "Le runtime Java sélectionné manuellement a été supprimé ou n'est pas disponible",
             "MODPACK_UPDATE_BUSY": "Le modpack de cette instance est en cours de mise à jour. Attendez la fin de la tâche avant de lancer le jeu"
           }

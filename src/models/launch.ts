@@ -6,6 +6,7 @@ import { JavaInfo } from "@/models/system-info";
 export interface LaunchSelection {
   launchingId: number;
   java: JavaInfo;
+  runtime: "standard" | "direct" | "bootstrap";
 }
 
 export interface LaunchingState {
