@@ -357,7 +357,7 @@ pub(super) async fn refresh_instances_inner(
     };
     // A modpack update that died half way is undone before the instance is read.
     if is_first_run && version_path.join(".ustbl-update/journal.json").is_file() {
-      match crate::instance::modpack_update::apply::recover(&version_path) {
+      match crate::instance::modpack::sync::apply::recover(&version_path) {
         Ok(outcome) => log::warn!("Recovered interrupted modpack update of {name}: {outcome:?}"),
         Err(error) => log::error!("Could not recover modpack update of {name}: {error:?}"),
       }
@@ -472,7 +472,7 @@ pub async fn refresh_and_update_instances(app: &AppHandle, is_first_run: bool) {
     };
     for instance_id in pending {
       if let Err(error) =
-        crate::instance::modpack_publish::commands::settle_adoption(app, &instance_id).await
+        crate::instance::modpack::publish::commands::settle_adoption(app, &instance_id).await
       {
         log::error!("Could not settle publish adoption of {instance_id}: {error:?}");
       }

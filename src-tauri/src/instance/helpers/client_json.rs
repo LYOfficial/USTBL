@@ -391,10 +391,7 @@ pub fn patches_to_info(
       if let Ok(found_loader_type) = ModLoaderType::from_str(&patch.id) {
         loader_type = found_loader_type;
         loader_version = patch.version.as_deref().map(|v| {
-          crate::instance::helpers::modpack::baseline::canonical_loader_version(
-            found_loader_type,
-            v,
-          )
+          crate::instance::modpack::core::baseline::canonical_loader_version(found_loader_type, v)
         });
       }
     }
@@ -484,9 +481,8 @@ pub async fn libraries_to_info(
     }
   }
 
-  let loader_version = loader_version.map(|v| {
-    crate::instance::helpers::modpack::baseline::canonical_loader_version(loader_type, &v)
-  });
+  let loader_version = loader_version
+    .map(|v| crate::instance::modpack::core::baseline::canonical_loader_version(loader_type, &v));
 
   (game_version, loader_version, loader_type, None)
 }

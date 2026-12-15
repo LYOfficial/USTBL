@@ -3,7 +3,6 @@ use crate::instance::helpers::client_json::{LibrariesValue, McClientInfo};
 use crate::instance::helpers::loader::common::{installer_task_group, is_valid_installer};
 use crate::instance::helpers::loader::forge::InstallProfile;
 use crate::instance::helpers::misc::get_instance_subdir_paths;
-use crate::instance::helpers::modpack::multimc::profile::safe_relative;
 use crate::instance::models::misc::{Instance, InstanceError, InstanceSubdirType, ModLoader};
 use crate::launch::helpers::file_validator::{
   convert_library_name_to_path, merge_library_lists, safe_relative_library_path,
@@ -17,6 +16,7 @@ use crate::tasks::commands::schedule_progressive_task_group;
 use crate::tasks::download::{DownloadParam, DownloadTransferOptions};
 use crate::tasks::monitor::TaskMonitor;
 use crate::tasks::PTaskParam;
+use crate::utils::fs::safe_relative;
 use semver::Version;
 use std::collections::HashSet;
 use std::fs::{self, File};

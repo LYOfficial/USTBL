@@ -7,10 +7,11 @@ use crate::instance::helpers::client_json::McClientInfo;
 use crate::instance::helpers::loader::cleanroom::{
   minimum_java, remove_legacy_libraries, runtime_version,
 };
-use crate::instance::helpers::modpack::multimc::profile::{safe_relative, ResolvedMultiMc};
 use crate::instance::models::misc::{Instance, ModLoaderType};
+use crate::instance::modpack::components::ResolvedProfile;
 use crate::launch::models::LaunchError;
 use crate::utils::fs::ensure_no_reparse_point;
+use crate::utils::fs::safe_relative;
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
@@ -190,7 +191,7 @@ pub async fn prepare(
     Detected::Bootstrap => return Ok(Runtime::Bootstrap),
     Detected::Embedded(file) => file,
   };
-  let mut embedded = ResolvedMultiMc::embedded_client(&file)
+  let mut embedded = ResolvedProfile::embedded_client(&file)
     .await
     .map_err(|err| {
       log::warn!("Cannot resolve embedded Cleanroom runtime: {err:?}");

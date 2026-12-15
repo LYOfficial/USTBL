@@ -8,8 +8,8 @@ use crate::instance::helpers::identity::find_instance;
 use crate::instance::helpers::loader::cleanroom::runtime_version;
 use crate::instance::helpers::misc::{get_instance_game_config, get_instance_subdir_paths};
 use crate::instance::models::misc::{Instance, InstanceError, InstanceSubdirType, ModLoaderStatus};
-use crate::instance::modpack_update::apply::UpdateGuard;
-use crate::instance::modpack_update::commands::{has_campus_install, pending_campus_instances};
+use crate::instance::modpack::sync::apply::UpdateGuard;
+use crate::instance::modpack::sync::commands::{has_campus_install, pending_campus_instances};
 use crate::launch::helpers::cleanroom;
 use crate::launch::helpers::command_generator::{
   export_full_launch_command, generate_launch_command, LaunchCommand,

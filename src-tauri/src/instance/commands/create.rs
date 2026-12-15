@@ -42,12 +42,12 @@ pub(super) async fn stage_local_archive(
   source: &str,
   version_path: &Path,
   label: String,
-) -> USTBLResult<crate::instance::modpack_update::commands::InstallTarget> {
+) -> USTBLResult<crate::instance::modpack::sync::commands::InstallTarget> {
   let (source, root) = (PathBuf::from(source), version_path.to_path_buf());
   tokio::task::spawn_blocking(move || {
     let (sha1, _) = hash_file(&source)?;
-    crate::instance::modpack_update::local_update::stage_archive(&source, &root, &sha1)?;
-    Ok::<_, crate::error::USTBLError>(crate::instance::modpack_update::commands::InstallTarget {
+    crate::instance::modpack::sync::local_update::stage_archive(&source, &root, &sha1)?;
+    Ok::<_, crate::error::USTBLError>(crate::instance::modpack::sync::commands::InstallTarget {
       version_id: sha1.clone(),
       label,
       url: String::new(),
@@ -382,9 +382,9 @@ pub async fn create_instance(
       .save(&version_path)
       .await
       .map_err(|_| InstanceError::FileCreationFailed)?;
-    crate::instance::modpack_update::release::write(
+    crate::instance::modpack::sync::release::write(
       &version_path,
-      &crate::instance::modpack_update::release::Release::from_baseline(
+      &crate::instance::modpack::sync::release::Release::from_baseline(
         &baseline,
         origin.version_id.clone(),
       ),
@@ -404,11 +404,11 @@ pub async fn create_instance(
   // Register the pending install before queueing: even a cached client can
   // complete immediately. A stable instance id makes the group known up front.
   let client_group = format!("game-client?{}", instance.id);
-  crate::instance::modpack_update::commands::register_created_campus_instance(
+  crate::instance::modpack::sync::commands::register_created_campus_instance(
     &instance,
     client_group.clone(),
     local_target.or_else(|| {
-      crate::instance::modpack_update::commands::install_target_from_origin(origin_input.as_ref())
+      crate::instance::modpack::sync::commands::install_target_from_origin(origin_input.as_ref())
     }),
   )?;
   if let Err(error) =

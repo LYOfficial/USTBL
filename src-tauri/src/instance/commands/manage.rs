@@ -11,7 +11,7 @@ pub async fn retrieve_instance_list(app: AppHandle) -> USTBLResult<Vec<InstanceS
 
   let instance_binding = app.state::<Mutex<HashMap<String, Instance>>>();
   let mut instances = instance_binding.lock().unwrap().clone();
-  for (id, instance) in crate::instance::modpack_update::commands::pending_campus_instances(&app) {
+  for (id, instance) in crate::instance::modpack::sync::commands::pending_campus_instances(&app) {
     instances.entry(id).or_insert(instance);
   }
   // The refresh covers the main table; this also covers a pending install.
@@ -199,7 +199,7 @@ pub(crate) fn remove_instance_blocking(
 ) -> USTBLResult<()> {
   cancel_mod_info_refresh(instance_id);
   delete_instance_files(version_path, report)?;
-  crate::instance::modpack_update::plan::invalidate_scan_cache(version_path);
+  crate::instance::modpack::sync::plan::invalidate_scan_cache(version_path);
 
   let next_instance_id = {
     let binding = app.state::<Mutex<HashMap<String, Instance>>>();
@@ -247,7 +247,7 @@ pub async fn rename_instance(
     Some(instance) => (instance, false),
     // A pending install is not in the table yet, but it has a config to write.
     None => {
-      let mut pending = crate::instance::modpack_update::commands::pending_campus_instances(&app);
+      let mut pending = crate::instance::modpack::sync::commands::pending_campus_instances(&app);
       let instance = pending
         .remove(&instance_id)
         .ok_or(InstanceError::InstanceNotFoundByID)?;

@@ -3,9 +3,7 @@ pub mod commands;
 pub mod constants;
 pub mod helpers;
 pub mod models;
-pub mod modpack_core;
-pub mod modpack_publish;
-pub mod modpack_update;
+pub mod modpack;
 
 use crate::storage::Storage;
 use helpers::misc::refresh_and_update_instances;
@@ -29,7 +27,7 @@ pub fn spawn_background(app: &tauri::App) {
   tauri::async_runtime::spawn(async move {
     refresh_and_update_instances(&app_handle, true).await;
     // Instance adoption needs the loaded instance list.
-    modpack_publish::job::resume_monitors(&app_handle);
+    modpack::publish::job::resume_monitors(&app_handle);
   });
 }
 
@@ -66,10 +64,10 @@ macro_rules! instance_commands {
       crate::instance::commands::prepare_mod_loader_install,
       crate::instance::commands::check_change_mod_loader_availablity,
       crate::instance::commands::change_mod_loader,
-      crate::instance::commands::retrieve_modpack_meta_info,
+      crate::instance::modpack::commands::retrieve_modpack_meta_info,
       crate::instance::commands::add_custom_instance_icon,
-      crate::instance::commands::list_modpack_files,
-      crate::instance::commands::export_modpack,
+      crate::instance::modpack::commands::list_modpack_files,
+      crate::instance::modpack::commands::export_modpack,
       crate::instance::commands::delete_file,
       crate::instance::commands::open_directory,
       crate::instance::commands::read_screenshot,

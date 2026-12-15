@@ -12,6 +12,55 @@ use tauri::{AppHandle, Manager};
 use zip::write::{ExtendedFileOptions, FileOptions};
 use zip::{CompressionMethod, ZipWriter};
 
+/// Reject ambiguous Windows paths on every host, not only when running on Windows.
+pub fn safe_relative(path: &str) -> USTBLResult<&Path> {
+  if path.is_empty()
+    || path.contains(['\\', ':', '\0'])
+    || path.starts_with('/')
+    || path.split('/').any(|s| {
+      s.is_empty()
+        || s == ".."
+        || s == "."
+        || s.ends_with([' ', '.'])
+        || matches!(
+          s.split('.')
+            .next()
+            .unwrap_or("")
+            .to_ascii_uppercase()
+            .as_str(),
+          "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+        )
+    })
+    || Path::new(path)
+      .components()
+      .any(|c| !matches!(c, std::path::Component::Normal(_)))
+  {
+    return Err(USTBLError(format!("unsafe relative path: {path}")));
+  }
+  Ok(Path::new(path))
+}
+
 pub fn is_plain_file_name(path: &Path) -> bool {
   if path
     .to_str()

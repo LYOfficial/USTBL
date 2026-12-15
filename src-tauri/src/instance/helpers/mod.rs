@@ -8,7 +8,6 @@ pub mod isolation;
 pub mod loader;
 pub(crate) mod loader_lifecycle;
 pub mod misc;
-pub mod modpack;
 pub mod mods;
 pub mod options_txt;
 pub mod refresh;

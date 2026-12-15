@@ -1,13 +1,13 @@
 // Dependency direction of the modpack backend layers (code-structure review
-// §3.1). The shared core (`instance/modpack_core`, L0) and the format readers
-// and writers (`instance/helpers/modpack`, L1) sit below the update and
+// §3.1). The shared core (L0) and the format readers, components and
+// writers (L1) sit below the install/update and
 // publish features and must not reach up into them.
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { read, sourceFiles } = require("./helpers/source.cjs");
 
-const CORE = "src-tauri/src/instance/modpack_core";
-const FORMATS = "src-tauri/src/instance/helpers/modpack";
+const ROOT = "src-tauri/src/instance/modpack";
+const CORE = `${ROOT}/core`;
 
 // What the core may use, as `crate::` paths (prefix match).
 const CORE_ALLOWED = [
@@ -16,10 +16,10 @@ const CORE_ALLOWED = [
   "utils",
   "mod_loader",
   "instance::models",
-  "instance::modpack_core",
+  "instance::modpack::core",
 ];
 
-const FEATURES = /\b(modpack_update|modpack_publish)\b/;
+const FEATURES = /\b(?:modpack|super)::(?:sync|publish|commands)\b/;
 
 function code(file) {
   return read(file)
@@ -80,10 +80,16 @@ test("the shared modpack core uses only the layers below it", () => {
 });
 
 test("the modpack formats do not depend on update or publish", () => {
-  const files = sourceFiles(FORMATS, /\.rs$/);
-  assert.ok(files.length > 3);
+  const files = [`${ROOT}/export.rs`];
+  for (const layer of ["formats", "components"]) {
+    const modules = sourceFiles(`${ROOT}/${layer}`, /\.rs$/);
+    assert.ok(modules.length > 3);
+    files.push(...modules);
+  }
   for (const file of files) {
-    assert.doesNotMatch(code(file), FEATURES, file);
+    const source = code(file);
+    assert.doesNotMatch(source, FEATURES, file);
+    assert.deepEqual(cratePaths(source).filter((path) => FEATURES.test(path)), [], file);
   }
 });
 
@@ -91,14 +97,14 @@ test("the layer check sees grouped and nested paths", () => {
   assert.deepEqual(
     cratePaths(
       "use crate::file_error::AtPath;\n" +
-        "use crate::{storage::x as s, instance::modpack_update::{y, z::*,},\n};\n" +
+        "use crate::{storage::x as s, instance::modpack::sync::{y, z::*,},\n};\n" +
         "let a = crate::utils::fs::f(1);"
     ),
     [
       "file_error::AtPath",
       "storage::x",
-      "instance::modpack_update::y",
-      "instance::modpack_update::z::*",
+      "instance::modpack::sync::y",
+      "instance::modpack::sync::z::*",
       "utils::fs::f",
     ]
   );
