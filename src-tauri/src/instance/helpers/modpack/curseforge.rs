@@ -36,6 +36,26 @@ enum MetadataSource {
   Website,
 }
 
+impl MetadataSource {
+  fn label(self) -> &'static str {
+    match self {
+      Self::Api(ContentSource::Mcim) => "MCIM",
+      Self::Api(ContentSource::Official) => "CurseForge API",
+      Self::Website => "CurseForge",
+    }
+  }
+}
+
+fn unavailable(project_id: u64, file_id: u64, reason: String) -> USTBLError {
+  let detail = serde_json::json!({
+    "file": format!("{project_id}/{file_id}"), "detail": reason,
+  });
+  USTBLError(format!(
+    "{}:{detail}",
+    InstanceError::CurseforgeFileUnavailable
+  ))
+}
+
 /// The website only supports individual file lookups, not bulk metadata or
 /// project classification. Never turn a large manifest into a website crawl.
 fn metadata_sources(
@@ -304,7 +324,19 @@ impl MetadataClient for HttpMetadataClient {
   }
 
   async fn mod_by_id(&self, id: u64) -> USTBLResult<CurseForgeProject> {
-    self.fetch(&format!("/mods/{id}"), None).await
+    let mut failures = Vec::new();
+    for &source in &self.api_sources {
+      let reason = match self
+        .request::<CurseForgeProject>(source, &format!("/mods/{id}"), None)
+        .await
+      {
+        Ok(project) if project.id == id => return Ok(project),
+        Ok(_) => "INVALID_METADATA".to_owned(),
+        Err(reason) => reason,
+      };
+      failures.push(format!("{} /mods/{id}: {reason}", source.label()));
+    }
+    Err(USTBLError(failures.join(", ")))
   }
 
   async fn file_by_id(&self, project_id: u64, file_id: u64) -> USTBLResult<CurseForgeFileData> {
@@ -329,20 +361,9 @@ impl MetadataClient for HttpMetadataClient {
         Ok(None) => "INVALID_METADATA".to_owned(),
         Err(reason) => reason,
       };
-      let label = match source {
-        MetadataSource::Api(ContentSource::Mcim) => "MCIM",
-        MetadataSource::Api(ContentSource::Official) => "CurseForge API",
-        MetadataSource::Website => "CurseForge",
-      };
-      failures.push(format!("{label}: {reason}"));
+      failures.push(format!("{}: {reason}", source.label()));
     }
-    let detail = serde_json::json!({
-      "file": format!("{project_id}/{file_id}"), "detail": failures.join(", "),
-    });
-    Err(USTBLError(format!(
-      "{}:{detail}",
-      InstanceError::CurseforgeFileUnavailable
-    )))
+    Err(unavailable(project_id, file_id, failures.join(", ")))
   }
 }
 
@@ -443,11 +464,25 @@ async fn resolve_misses(
       |ids| async move { client.mods(&ids).await },
     ),
   );
-  let result = tokio::try_join!(
-    fill_missing(&mut file_data, missing_files, |id| client
-      .file_by_id(project_of[&id], id)),
-    fill_missing(&mut projects, missing_projects, |id| client.mod_by_id(id)),
-  );
+  // Resolve missing classifications before the website fallback: if the API
+  // is down, even successful website lookups cannot tell us where files go.
+  let result = async {
+    fill_missing(&mut projects, missing_projects, |id| async move {
+      client.mod_by_id(id).await.map_err(|err| {
+        let file = files
+          .iter()
+          .find(|file| file.project_id == id)
+          .expect("requested project");
+        unavailable(id, file.file_id, err.0)
+      })
+    })
+    .await?;
+    fill_missing(&mut file_data, missing_files, |id| {
+      client.file_by_id(project_of[&id], id)
+    })
+    .await
+  }
+  .await;
 
   for (file_id, file) in file_data {
     let project_id = project_of[&file_id];
@@ -474,7 +509,7 @@ async fn resolve_misses(
       },
     );
   }
-  result.map(|_| ())
+  result
 }
 
 /// Serializes cache writes, so two installs finishing together cannot drop each
@@ -1034,6 +1069,19 @@ mod tests {
     let result = fetch_file_metas(&client, &manifest_files(&[(100, 1), (200, 2)])).await;
 
     assert!(result.is_err());
+  }
+
+  #[tokio::test]
+  async fn a_missing_project_reports_the_affected_dependency() {
+    let mut client = FakeClient::with_files(&[(1, 100, Some(6))]);
+    client.hidden_until_call.insert(100, usize::MAX);
+    client.unknown.push(100);
+    let error = fetch_file_metas(&client, &manifest_files(&[(100, 1)]))
+      .await
+      .err()
+      .unwrap();
+    assert!(error.0.starts_with("CURSEFORGE_FILE_UNAVAILABLE:"));
+    assert!(error.0.contains("100/1"));
   }
 
   #[tokio::test]
