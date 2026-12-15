@@ -9,6 +9,7 @@ use crate::instance::helpers::client_json::{libraries_to_info, patches_to_info, 
 use crate::instance::helpers::identity::{
   dedup_instance_ids, migrated_selected_id, read_or_assign_id,
 };
+use crate::instance::helpers::loader::cleanroom::download_cleanroom_libraries;
 use crate::instance::helpers::loader::forge::{download_forge_libraries, forge_installer_missing};
 use crate::instance::helpers::loader::neoforge::download_neoforge_libraries;
 use crate::instance::helpers::loader::optifine::download_optifine_libraries;
@@ -181,6 +182,12 @@ pub(super) async fn refresh_instance(
             ModLoaderType::NeoForge => {
               if claim_download(&mut cfg_read, false).await? {
                 download_neoforge_libraries(app, &priority_list, &cfg_read, &mut client_data)
+                  .await?;
+              }
+            }
+            ModLoaderType::Cleanroom => {
+              if claim_download(&mut cfg_read, false).await? {
+                download_cleanroom_libraries(app, &priority_list, &cfg_read, &mut client_data)
                   .await?;
               }
             }

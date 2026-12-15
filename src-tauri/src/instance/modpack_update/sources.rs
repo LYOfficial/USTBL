@@ -87,7 +87,7 @@ pub fn loader_slug(loader: ModLoaderType) -> Option<&'static str> {
     ModLoaderType::Forge => Some("forge"),
     ModLoaderType::LegacyForge => Some("legacyforge"),
     ModLoaderType::NeoForge => Some("neoforge"),
-    ModLoaderType::LiteLoader | ModLoaderType::Quilt => None,
+    ModLoaderType::LiteLoader | ModLoaderType::Quilt | ModLoaderType::Cleanroom => None,
   }
 }
 

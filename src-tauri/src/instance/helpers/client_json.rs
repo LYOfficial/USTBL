@@ -470,6 +470,11 @@ pub async fn libraries_to_info(
         }
         break;
       }
+      ("com.cleanroommc", "cleanroom") => {
+        loader_type = ModLoaderType::Cleanroom;
+        loader_version = Some(v.split(':').next().unwrap_or(v).to_string());
+        break;
+      }
       ("com.mumfrey", "liteloader") => {
         loader_type = ModLoaderType::LiteLoader;
         loader_version = Some(v.to_string());

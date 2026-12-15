@@ -106,6 +106,9 @@ pub(super) async fn run_loader_preparation(
       ModLoaderType::NeoForge => {
         download_neoforge_libraries(app, &priority, instance, &mut client).await
       }
+      ModLoaderType::Cleanroom => {
+        download_cleanroom_libraries(app, &priority, instance, &mut client).await
+      }
       _ => Ok(()),
     }
   }
@@ -142,7 +145,10 @@ pub(super) async fn finish_mod_loader_install_inner(
             id == instance_id
               && matches!(
                 name,
-                "forge-libraries" | "neoforge-libraries" | "optifine-libraries"
+                "forge-libraries"
+                  | "neoforge-libraries"
+                  | "cleanroom-libraries"
+                  | "optifine-libraries"
               )
               && matches!(group.status, GEventStatus::Started | GEventStatus::Stopped)
           })
@@ -181,7 +187,10 @@ pub(super) async fn finish_mod_loader_install_inner(
       }
       if install_profile_dir.exists() {
         let install_profile = load_json_async::<InstallProfile>(&install_profile_dir).await?;
-        execute_processors(app, &instance, &client_info, &install_profile).await?;
+        // Some Forge installers (including 1.12.2) have no client steps.
+        if !install_profile.processors.is_empty() {
+          execute_processors(app, &instance, &client_info, &install_profile).await?;
+        }
       }
     }
     if steps.optifine {
@@ -331,7 +340,10 @@ pub(crate) async fn switch_mod_loader(
   let mut version_info: McClientInfo = vanilla_info.clone();
   version_info.id = current_info.id.clone();
   version_info.jar = Some(instance.name.clone());
-  version_info.java_version = current_info.java_version.clone();
+  version_info.java_version = vanilla_info
+    .java_version
+    .clone()
+    .or(current_info.java_version);
   version_info.client_version = Some(instance.version.clone());
   version_info.patches = vec![vanilla_info];
 

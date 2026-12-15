@@ -338,6 +338,47 @@ impl ResolvedMultiMc {
     mmc_pack: Value,
     files: &mut (dyn PackFiles + Send),
   ) -> USTBLResult<Self> {
+    Self::resolve_with_source(
+      Some(client),
+      components,
+      format_version,
+      base,
+      cfg,
+      mmc_pack,
+      files,
+    )
+    .await
+  }
+
+  /// A second-stage runtime is not an instance import. Only read the embedded
+  /// chain; no remote patch resolution, instance commands, writes or snapshots.
+  pub async fn embedded_client(file: &File) -> USTBLResult<McClientInfo> {
+    let mut files = ZipFiles::new(file, "")?;
+    let raw: Value = serde_json::from_slice(&files.read("mmc-pack.json", 1024 * 1024)?)?;
+    let manifest: super::MultiMcManifest = serde_json::from_value(raw.clone())?;
+    let mut resolved = Self::resolve_with_source(
+      None,
+      &manifest.components,
+      manifest.format_version,
+      String::new(),
+      HashMap::new(),
+      raw,
+      &mut files,
+    )
+    .await?;
+    resolved.prepare_artifacts(&mut files, None)?;
+    Ok(resolved.client)
+  }
+
+  async fn resolve_with_source(
+    client: Option<&reqwest::Client>,
+    components: &[super::MultiMcComponent],
+    format_version: u64,
+    base: String,
+    cfg: HashMap<String, String>,
+    mmc_pack: Value,
+    files: &mut (dyn PackFiles + Send),
+  ) -> USTBLResult<Self> {
     if format_version != 1 || components.is_empty() {
       return Err(invalid("unsupported or empty manifest"));
     }
@@ -368,6 +409,7 @@ impl ResolvedMultiMc {
         shipped = Some(raw.clone());
         serde_json::from_value(raw)?
       } else {
+        let client = client.ok_or_else(|| invalid(format!("missing embedded patch {uid}")))?;
         let version = requested
           .as_ref()
           .ok_or_else(|| invalid(format!("{uid} has no local patch or pinned version")))?;
@@ -562,58 +604,14 @@ impl ResolvedMultiMc {
     libraries: &Path,
     instance: &Path,
   ) -> USTBLResult<()> {
-    let mut normal = Vec::new();
-    let mut maven = Vec::new();
-    let mut main = None;
-    let mut local_libraries = Vec::new();
-    for patch in &self.patches {
-      for raw in patch.libraries.iter().chain(&patch.extra_libraries) {
-        if let Some(lib) = normalize_library(raw, files, libraries, &mut local_libraries)? {
-          normal.push(lib);
-        }
-      }
-      for raw in &patch.maven_files {
-        if let Some(lib) = normalize_library(raw, files, libraries, &mut local_libraries)? {
-          if let Some(artifact) = lib.downloads.and_then(|d| d.artifact) {
-            maven.push(artifact);
-          }
-        }
-      }
-      if let Some(raw) = &patch.main_jar {
-        main = Some(raw.clone());
-      }
-    }
-    self.client.libraries = merge_library_lists(&normal, &[]);
-    let raw = main.ok_or_else(|| invalid("missing mainJar"))?;
-    let main = normalize_library(&raw, files, libraries, &mut local_libraries)?
-      .and_then(|l| l.downloads)
-      .and_then(|d| d.artifact)
-      .ok_or_else(|| invalid("missing mainJar artifact"))?;
-    if main.url.is_empty() {
-      // `normalize_library` checked the declared path; this is the copy source.
-      safe_relative(&main.path)?;
-      let main_jar = instance.join(format!("{}.jar", self.client.id));
-      fs::create_dir_all(instance).at(instance)?;
-      fs::copy(libraries.join(&main.path), &main_jar).at_in(&main_jar, instance)?;
-    }
-    self.client.downloads.insert(
-      "client".into(),
-      DownloadsValue {
-        url: main.url,
-        sha1: main.sha1,
-        size: main.size,
-      },
-    );
-    self.client.component_profile.as_mut().unwrap().maven_files = maven;
-    add_wrapper_arguments(&mut self.client)?;
+    let local_libraries = self.prepare_artifacts(files, Some((libraries, instance)))?;
     fs::create_dir_all(instance).at(instance)?;
     fs::write(
       instance.join(COMPONENTS_FILE_NAME),
       serde_json::to_vec_pretty(&self.patches)?,
     )
     .at_in(&instance.join(COMPONENTS_FILE_NAME), instance)?;
-    // What the pack declared besides the resolved patches. None of it is applied
-    // again on launch; it is kept so the pack can be exported without loss.
+    // Keep the original declarations for lossless export, not for launch.
     let snapshot = ComponentSnapshot {
       schema: SNAPSHOT_SCHEMA,
       mmc_pack: self.mmc_pack.clone(),
@@ -631,6 +629,69 @@ impl ResolvedMultiMc {
     )
     .at_in(&instance.join(SNAPSHOT_FILE_NAME), instance)?;
     Ok(())
+  }
+
+  fn prepare_artifacts(
+    &mut self,
+    files: &mut dyn PackFiles,
+    output: Option<(&Path, &Path)>,
+  ) -> USTBLResult<Vec<LocalLibrary>> {
+    let mut normal = Vec::new();
+    let mut maven = Vec::new();
+    let mut main = None;
+    let mut local_libraries = Vec::new();
+    let mut library =
+      |raw: &Value| normalize_library(raw, files, output.map(|(dir, _)| dir), &mut local_libraries);
+    for patch in &self.patches {
+      for raw in patch.libraries.iter().chain(&patch.extra_libraries) {
+        if let Some(lib) = library(raw)? {
+          normal.push(lib);
+        }
+      }
+      for raw in &patch.maven_files {
+        if let Some(lib) = library(raw)? {
+          if let Some(artifact) = lib.downloads.and_then(|d| d.artifact) {
+            maven.push(artifact);
+          }
+        }
+      }
+      if let Some(raw) = &patch.main_jar {
+        main = Some(raw.clone());
+      }
+    }
+    // A component can declare a classpath jar and its extract-only natives as
+    // two entries with the same coordinate (e.g. 1.12.2 text2speech).
+    let (classpath, natives): (Vec<_>, Vec<_>) =
+      normal.into_iter().partition(|lib| lib.natives.is_none());
+    self.client.libraries = merge_library_lists(&classpath, &[]);
+    self
+      .client
+      .libraries
+      .extend(merge_library_lists(&natives, &[]));
+    let raw = main.ok_or_else(|| invalid("missing mainJar"))?;
+    let main = library(&raw)?
+      .and_then(|l| l.downloads)
+      .and_then(|d| d.artifact)
+      .ok_or_else(|| invalid("missing mainJar artifact"))?;
+    if main.url.is_empty() {
+      let (libraries, instance) = output.ok_or_else(|| invalid("embedded local main jar"))?;
+      // `normalize_library` checked the declared path; this is the copy source.
+      safe_relative(&main.path)?;
+      let main_jar = instance.join(format!("{}.jar", self.client.id));
+      fs::create_dir_all(instance).at(instance)?;
+      fs::copy(libraries.join(&main.path), &main_jar).at_in(&main_jar, instance)?;
+    }
+    self.client.downloads.insert(
+      "client".into(),
+      DownloadsValue {
+        url: main.url,
+        sha1: main.sha1,
+        size: main.size,
+      },
+    );
+    self.client.component_profile.as_mut().unwrap().maven_files = maven;
+    add_wrapper_arguments(&mut self.client)?;
+    Ok(local_libraries)
   }
 }
 
@@ -741,7 +802,7 @@ fn rule_matches(rule: &InstructionRule) -> USTBLResult<bool> {
 fn normalize_library(
   raw: &Value,
   files: &mut dyn PackFiles,
-  libraries: &Path,
+  libraries: Option<&Path>,
   local_libraries: &mut Vec<LocalLibrary>,
 ) -> USTBLResult<Option<LibrariesValue>> {
   let mut lib: LibrariesValue = serde_json::from_value(raw.clone())?;
@@ -766,6 +827,8 @@ fn normalize_library(
   let rel = convert_library_name_to_path(&lib.name, None)?;
   safe_relative(&rel)?;
   if raw.get("MMC-hint").and_then(Value::as_str) == Some("local") {
+    let libraries =
+      libraries.ok_or_else(|| invalid("embedded runtime requires a local library"))?;
     if lib.natives.is_some() {
       return Err(invalid("local native classifiers are unsupported"));
     }

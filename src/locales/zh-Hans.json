@@ -732,6 +732,7 @@
       "mod-update": "更新模组",
       "retry": "重试",
       "neoforge-libraries": "NeoForge 运行库",
+      "cleanroom-libraries": "Cleanroom 运行库",
       "forge-libraries": "Forge 运行库",
       "loader-installer": "加载器安装器",
       "optifine-installer": "OptiFine 安装器",
@@ -2422,6 +2423,10 @@
             "INSTANCE_NOT_FOUND_BY_ID": "实例 ID 不存在",
             "LAUNCH_INSTANCE_INSTALLING": "此实例的整合包安装尚未完成，暂时无法启动。请先前往下载与上传任务完成安装。",
             "NO_SUITABLE_JAVA": "没有合适的 Java 运行时可供选择",
+            "INVALID_CLEANROOM_PACK": "无法读取与当前游戏匹配的 Cleanroom 组件。请检查 cleanroom_relauncher.cfg 中的本地 MMC 包路径和压缩包，或手动选择 Java 8 交给 Relauncher 启动。",
+            "CLEANROOM_BOOTSTRAP_JAVA": "Cleanroom Relauncher 的第一阶段需要 Java 8u331 或更高的 Java 8。请添加或选择此版本，再在 Relauncher 中选择游戏所需的 Java。",
+            "JAVA25_REQUIRED": "启用的模组含有 Java 25 字节码。请添加 Java 25，或在实例设置中手动指定兼容的运行时。",
+            "JAVA_RUNTIME_MISMATCH": "此实例支持的 Java 版本：{{versions}}。请添加或选择其中一个版本，或启用自动选择。",
             "MODPACK_UPDATE_BUSY": "该实例的整合包正在更新，请等待更新任务结束后再启动",
             "SELECTED_JAVA_UNAVAILABLE": "手动选择的 Java 运行时已移除或不可用"
           }

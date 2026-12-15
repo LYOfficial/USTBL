@@ -732,6 +732,7 @@
       "mod-update": "モッドを更新",
       "retry": "再試行",
       "neoforge-libraries": "NeoForge ランタイムライブラリ",
+      "cleanroom-libraries": "Cleanroom ランタイムライブラリ",
       "forge-libraries": "Forge ランタイムライブラリ",
       "loader-installer": "ローダーインストーラー",
       "optifine-installer": "OptiFine インストーラー",
@@ -2422,6 +2423,10 @@
             "INSTANCE_NOT_FOUND_BY_ID": "インスタンス ID が存在しません",
             "LAUNCH_INSTANCE_INSTALLING": "このインスタンスは Modpack のインストールが未完了のため起動できません。「ダウンロードとアップロードのタスク」でインストールを完了してください。",
             "NO_SUITABLE_JAVA": "選択可能な適切な Java ランタイムがありません",
+            "INVALID_CLEANROOM_PACK": "対応する Cleanroom を読み込めません。cleanroom_relauncher.cfg のローカル MMC パックのパスとアーカイブを確認するか、Java 8 を手動で選択して Relauncher から起動してください。",
+            "CLEANROOM_BOOTSTRAP_JAVA": "Cleanroom Relauncher の起動には Java 8 の更新 331 以降が必要です。該当する Java 8 を追加または選択し、Relauncher でゲーム用の Java を選択してください。",
+            "JAVA25_REQUIRED": "有効な Mod に Java 25 のバイトコードが含まれています。Java 25 を追加するか、インスタンス設定で互換性のあるランタイムを手動で選択してください。",
+            "JAVA_RUNTIME_MISMATCH": "このインスタンスが対応する Java のバージョン：{{versions}}。いずれかを追加または選択するか、自動選択を有効にしてください。",
             "SELECTED_JAVA_UNAVAILABLE": "手動で選択した Java ランタイムが削除されたか利用できません",
             "MODPACK_UPDATE_BUSY": "このインスタンスのモッドパックは更新中です。更新タスクの完了後に起動してください"
           }

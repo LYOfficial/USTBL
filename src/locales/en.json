@@ -732,6 +732,7 @@
       "mod-update": "Update Mod",
       "retry": "Retry",
       "neoforge-libraries": "NeoForge Libraries",
+      "cleanroom-libraries": "Cleanroom Libraries",
       "forge-libraries": "Forge Libraries",
       "loader-installer": "Loader Installer",
       "optifine-installer": "OptiFine Installer",
@@ -2422,6 +2423,10 @@
             "LAUNCH_INSTANCE_INSTALLING": "This instance has an unfinished modpack installation and cannot be launched. Complete the installation in Download & Upload Tasks first.",
             "INSTANCE_NOT_FOUND_BY_ID": "Instance ID does not exist",
             "NO_SUITABLE_JAVA": "No suitable Java version found",
+            "INVALID_CLEANROOM_PACK": "Could not load a matching Cleanroom runtime. Check the local MMC archive and its path in cleanroom_relauncher.cfg, or select Java 8 manually to use Relauncher.",
+            "CLEANROOM_BOOTSTRAP_JAVA": "Cleanroom Relauncher needs Java 8 update 331 or later in the Java 8 series. Add or select it, then choose the game runtime in Relauncher.",
+            "JAVA25_REQUIRED": "An enabled mod contains Java 25 bytecode. Add Java 25 or select a compatible runtime manually in the instance settings.",
+            "JAVA_RUNTIME_MISMATCH": "Supported Java versions: {{versions}}. Add or select one of these versions, or enable automatic selection.",
             "SELECTED_JAVA_UNAVAILABLE": "The manually selected Java runtime has been removed or is unavailable",
             "MODPACK_UPDATE_BUSY": "This instance's modpack is updating. Wait for the update task to finish before launching"
           }

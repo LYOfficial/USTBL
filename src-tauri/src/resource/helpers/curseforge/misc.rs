@@ -91,7 +91,7 @@ pub fn resource_type_of_class_id(class_id: Option<u32>) -> String {
 /// `modLoaderType` values accepted by the CurseForge API.
 pub fn mod_loader_type_of(mod_loader: &str) -> Option<u32> {
   match mod_loader.to_lowercase().as_str() {
-    "forge" | "legacyforge" => Some(1),
+    "forge" | "legacyforge" | "cleanroom" => Some(1),
     "fabric" => Some(4),
     "quilt" => Some(5),
     "neoforge" => Some(6),
@@ -659,6 +659,7 @@ mod tests {
     assert_eq!(mod_loader_type_of("Forge"), Some(1));
     assert_eq!(mod_loader_type_of("forge"), Some(1));
     assert_eq!(mod_loader_type_of("LegacyForge"), Some(1));
+    assert_eq!(mod_loader_type_of("Cleanroom"), Some(1));
     assert_eq!(mod_loader_type_of("Fabric"), Some(4));
     assert_eq!(mod_loader_type_of("NeoForge"), Some(6));
     assert_eq!(mod_loader_type_of("All"), None);

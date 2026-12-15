@@ -5,19 +5,19 @@ use crate::account::models::PlayerType;
 use crate::error::{USTBLError, USTBLResult};
 use crate::instance::helpers::client_json::{replace_native_libraries, McClientInfo};
 use crate::instance::helpers::identity::find_instance;
+use crate::instance::helpers::loader::cleanroom::runtime_version;
 use crate::instance::helpers::misc::{get_instance_game_config, get_instance_subdir_paths};
 use crate::instance::models::misc::{Instance, InstanceError, InstanceSubdirType, ModLoaderStatus};
 use crate::instance::modpack_update::apply::UpdateGuard;
 use crate::instance::modpack_update::commands::{has_campus_install, pending_campus_instances};
+use crate::launch::helpers::cleanroom;
 use crate::launch::helpers::command_generator::{
   export_full_launch_command, generate_launch_command, LaunchCommand,
 };
 use crate::launch::helpers::file_validator::{
   extract_native_libraries, get_invalid_assets, get_invalid_library_files, prepare_legacy_assets,
 };
-use crate::launch::helpers::jre_selector::{
-  instance_requires_java_25, select_component_java, select_java_runtime,
-};
+use crate::launch::helpers::jre_selector::select_game_java;
 use crate::launch::helpers::log_parser::parse_crash_report_path_from_log;
 use crate::launch::helpers::misc::get_separator;
 use crate::launch::helpers::process_monitor::{
@@ -34,6 +34,7 @@ use crate::launcher_config::models::{
 use crate::resource::helpers::misc::get_source_priority_list;
 use crate::storage::load_json_async;
 use crate::tasks::commands::schedule_progressive_task_group;
+use crate::tasks::events::GEventStatus;
 use crate::tasks::monitor::TaskMonitor;
 use crate::utils::fs::create_zip_from_dirs;
 use crate::utils::logging::get_launcher_log_path;
@@ -96,41 +97,22 @@ pub async fn select_suitable_jre(
   let client_path = instance
     .version_path
     .join(format!("{}.json", instance.name));
-  let client_info = load_json_async::<McClientInfo>(&client_path).await?;
-
-  if let Some(profile) = &client_info.component_profile {
-    profile.validate_platform()?;
-  }
+  let mut client_info = load_json_async::<McClientInfo>(&client_path).await?;
 
   refresh_and_update_javas(&app).await;
   let javas = javas_state.lock()?.clone();
 
-  let selected_java = if let Some(profile) = client_info
-    .component_profile
-    .as_ref()
-    .filter(|p| !p.compatible_java_majors.is_empty())
-  {
-    // GTNH and the Mechanomania (航空学) pack must run on Java 25, overriding
-    // whatever compatible majors the component profile declares.
-    let accepted = if instance_requires_java_25(&instance) {
-      vec![25]
-    } else {
-      profile.compatible_java_majors.clone()
-    };
-    select_component_java(&game_config.game_java, &javas, &accepted)?
-  } else {
-    select_java_runtime(
-      &app,
-      &game_config.game_java,
-      &javas,
-      &instance,
-      client_info
-        .java_version
-        .as_ref()
-        .map_or(0i32, |v| v.major_version),
-    )
-    .await?
-  };
+  let root = get_instance_subdir_paths(&app, &instance, &[&InstanceSubdirType::Root])
+    .and_then(|paths| paths.into_iter().next())
+    .ok_or(InstanceError::InstanceNotFoundByID)?;
+  let java = &game_config.game_java;
+  let forced_bootstrap = !java.auto
+    && javas
+      .iter()
+      .any(|j| j.exec_path == java.exec_path && j.major_version == 8);
+  let runtime = cleanroom::prepare(&instance, &root, &mut client_info, forced_bootstrap).await?;
+  let selected_java =
+    select_game_java(&app, java, &javas, &instance, &root, &client_info, runtime).await?;
 
   // Return the selected runtime so the launch UI can show which Java was picked.
   let selected_java_for_result = selected_java.clone();
@@ -157,6 +139,7 @@ pub async fn select_suitable_jre(
   Ok(LaunchSelection {
     launching_id,
     java: selected_java_for_result,
+    runtime,
   })
 }
 
@@ -236,42 +219,61 @@ async fn validate_game_files_for(
   };
 
   // validate game files
-  let incomplete_files = match workaround.game_file_validate_policy {
-    FileValidatePolicy::Disable => Vec::new(), // skip
-    FileValidatePolicy::Normal => [
-      get_invalid_library_files(&priority_list, libraries_dir, &client_info, false).await?,
-      get_invalid_assets(app, &client_info, &priority_list, assets_dir, false).await?,
-    ]
-    .concat(),
-    FileValidatePolicy::Full => [
-      get_invalid_library_files(&priority_list, libraries_dir, &client_info, true).await?,
-      get_invalid_assets(app, &client_info, &priority_list, assets_dir, true).await?,
-    ]
-    .concat(),
+  let direct = runtime_version(&client_info).is_some();
+  let verify_hashes = workaround.game_file_validate_policy == FileValidatePolicy::Full;
+  let check_assets = workaround.game_file_validate_policy != FileValidatePolicy::Disable;
+  let missing = || async {
+    // The embedded runtime is provisioned on demand even if routine file
+    // checks are disabled. Its libraries aren't part of the Forge install.
+    let mut files = Vec::new();
+    if direct || check_assets {
+      files = get_invalid_library_files(&priority_list, libraries_dir, &client_info, verify_hashes)
+        .await?;
+    }
+    if check_assets {
+      files.extend(
+        get_invalid_assets(app, &client_info, &priority_list, assets_dir, verify_hashes).await?,
+      );
+    }
+    Ok::<_, USTBLError>(files)
   };
 
-  if incomplete_files.is_empty() {
-    // Missing native jars must be repaired before extraction, not vice versa.
-    extract_native_libraries(
-      &client_info,
-      libraries_dir,
-      natives_dir,
-      workaround.use_native_glfw,
-      workaround.use_native_openal,
-    )
-    .await?;
-    prepare_legacy_assets(root_dir, assets_dir, &client_info.asset_index.id).await?;
-    Ok(())
-  } else {
-    schedule_progressive_task_group(
+  let incomplete_files = missing().await?;
+  if !incomplete_files.is_empty() {
+    let group = schedule_progressive_task_group(
       app.clone(),
       format!("patch-files?{}", client_info.id),
       incomplete_files,
       true,
     )
     .await?;
-    Err(LaunchError::GameFilesIncomplete.into())
+    if !direct {
+      return Err(LaunchError::GameFilesIncomplete.into());
+    }
+    let monitor = app.state::<Pin<Box<TaskMonitor>>>();
+    loop {
+      session_mut(&mut launching_queue_state.lock()?[..], launching_id)?;
+      match monitor.download_batch_status(&group) {
+        GEventStatus::Started => tokio::time::sleep(std::time::Duration::from_millis(100)).await,
+        GEventStatus::Completed => break,
+        _ => return Err(LaunchError::GameFilesIncomplete.into()),
+      }
+    }
+    if !missing().await?.is_empty() {
+      return Err(LaunchError::GameFilesIncomplete.into());
+    }
   }
+  // Missing native jars must be repaired before extraction, not vice versa.
+  extract_native_libraries(
+    &client_info,
+    libraries_dir,
+    natives_dir,
+    workaround.use_native_glfw,
+    workaround.use_native_openal,
+  )
+  .await?;
+  prepare_legacy_assets(root_dir, assets_dir, &client_info.asset_index.id).await?;
+  Ok(())
 }
 
 // Step 3: validate selected player, if its type is 3rd-party, load server meta for authlib.

@@ -1,5 +1,5 @@
 import { t } from "i18next";
-import { InstanceError } from "@/enums/service-error";
+import { InstanceError, LaunchServiceError } from "@/enums/service-error";
 import { InvokeResponse } from "@/models/response";
 import { isDev } from "@/utils/env";
 import { localizeFileError } from "@/utils/file-error";
@@ -27,14 +27,25 @@ export function responseHandler(serviceDomain: string): MethodDecorator {
           `Services.${serviceDomain}.${String(propertyKey)}.error.title`
         );
 
+        const versions =
+          serviceDomain === "launch" &&
+          String(propertyKey) === "selectSuitableJRE"
+            ? /^JAVA_RUNTIME_MISMATCH:(\d+(?:\+|(?: \/ \d+)*))$/.exec(
+                String(error)
+              )?.[1]
+            : undefined;
+        const code = versions
+          ? LaunchServiceError.JavaRuntimeMismatch
+          : String(error);
         const fileError = localizeFileError(t, String(error));
         const details = fileError
           ? fileError
           : String(error)
             ? t(
-                `Services.${serviceDomain}.${String(propertyKey)}.error.description.${String(error)}`,
+                `Services.${serviceDomain}.${String(propertyKey)}.error.description.${code}`,
                 {
                   defaultValue: String(error),
+                  versions,
                 }
               )
             : "";

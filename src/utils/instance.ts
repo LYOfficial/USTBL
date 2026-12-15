@@ -17,6 +17,7 @@ export const loaderTypesToIcon: Record<string, string> = {
   Unknown: "",
   Fabric: "/images/icons/Fabric.png",
   Forge: "/images/icons/Anvil.png", // Differs from the loader selector icon.
+  Cleanroom: "/images/icons/Cleanroom.png",
   NeoForge: "/images/icons/NeoForge.png",
   OptiFine: "/images/icons/OptiFine.png",
 };
