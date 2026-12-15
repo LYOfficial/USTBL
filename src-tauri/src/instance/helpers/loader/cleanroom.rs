@@ -1,5 +1,7 @@
 use crate::error::{USTBLError, USTBLResult};
-use crate::instance::helpers::client_json::{LibrariesValue, McClientInfo};
+use crate::instance::helpers::client_json::{
+  FeaturesInfo, IsAllowed, LibrariesValue, McClientInfo,
+};
 use crate::instance::helpers::loader::common::{installer_task_group, is_valid_installer};
 use crate::instance::helpers::loader::forge::InstallProfile;
 use crate::instance::helpers::misc::get_instance_subdir_paths;
@@ -137,16 +139,53 @@ fn normalize_cleanroom_library(lib: &mut LibrariesValue) -> USTBLResult<()> {
   Ok(())
 }
 
-/// Keep classpath and extract-only native declarations in separate groups so
-/// same-coordinate entries (like 1.12.2 text2speech) do not overwrite each other.
+// Cleanroom uses a compound OS name for Apple Silicon, whereas the launcher
+// matches OS and Rust architecture separately.
+fn normalize_platform(lib: &mut LibrariesValue) {
+  for os in lib.rules.iter_mut().filter_map(|rule| rule.os.as_mut()) {
+    if os.name == "osx-arm64" {
+      os.name = "osx".into();
+      os.arch = Some("aarch64".into());
+    }
+  }
+}
+
+// Filter before comparing versions: a newer macOS-only jar must not displace
+// the Windows/Linux jar. Native extraction and classpath are separate roles.
 fn merge_with_natives(base: &[LibrariesValue], extra: &[LibrariesValue]) -> Vec<LibrariesValue> {
-  let (base_cp, base_nat): (Vec<_>, Vec<_>) =
-    base.iter().cloned().partition(|lib| lib.natives.is_none());
-  let (extra_cp, extra_nat): (Vec<_>, Vec<_>) =
-    extra.iter().cloned().partition(|lib| lib.natives.is_none());
-  let mut merged = merge_library_lists(&base_cp, &extra_cp);
-  merged.extend(merge_library_lists(&base_nat, &extra_nat));
+  let features = FeaturesInfo::default();
+  let (cp, natives): (Vec<_>, Vec<_>) = base
+    .iter()
+    .chain(extra)
+    .cloned()
+    .filter_map(|mut lib| {
+      normalize_platform(&mut lib);
+      lib.is_allowed(&features).unwrap_or(false).then_some(lib)
+    })
+    .partition(|lib| lib.natives.is_none());
+  let mut merged = merge_library_lists(&cp, &[]);
+  merged.extend(merge_library_lists(&natives, &[]));
   merged
+}
+
+/// Earlier installs lost conditional variants in the flattened list, but the
+/// installer patch still holds them. Restore them in memory before validation.
+pub fn restore_platform_libraries(client: &mut McClientInfo) {
+  if client.component_profile.is_some() {
+    return;
+  }
+  let Some(patch) = client.patches.iter().rev().find(|p| p.id == "cleanroom") else {
+    return;
+  };
+  let variants: Vec<_> = patch
+    .libraries
+    .iter()
+    .filter(|lib| !lib.rules.is_empty())
+    .cloned()
+    .collect();
+  if !variants.is_empty() {
+    client.libraries = merge_with_natives(&client.libraries, &variants);
+  }
 }
 
 fn push_library_download(
@@ -409,7 +448,13 @@ mod tests {
         },
         {
           "name": "com.mojang:text2speech:1.10.3",
+          "rules": [{"action":"allow"}, {"action":"disallow", "os":{"name":"osx-arm64"}}],
           "downloads": { "artifact": { "url": "https://libraries.minecraft.net/com/mojang/text2speech/1.10.3/text2speech-1.10.3.jar", "sha1": "dd", "size": 10 } }
+        },
+        {
+          "name": "com.mojang:text2speech:1.11.3",
+          "rules": [{"action":"allow", "os":{"name":"osx-arm64"}}],
+          "downloads": { "artifact": { "url": "https://libraries.minecraft.net/com/mojang/text2speech/1.11.3/text2speech-1.11.3.jar", "sha1": "ab", "size": 10 } }
         },
         {
           "name": "com.mojang:text2speech:1.10.3",
@@ -482,9 +527,20 @@ mod tests {
 
     // Both classpath and native text2speech survive, and missing artifact.path is filled.
     let nonnative = get_nonnative_library_artifacts(&client);
-    assert!(nonnative
+    let speech = nonnative
       .iter()
-      .any(|a| a.path == "com/mojang/text2speech/1.10.3/text2speech-1.10.3.jar"));
+      .filter(|a| a.path.starts_with("com/mojang/text2speech/"))
+      .collect::<Vec<_>>();
+    assert_eq!(speech.len(), 1);
+    let expected = if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+      "1.11.3"
+    } else {
+      "1.10.3"
+    };
+    assert_eq!(
+      speech[0].path,
+      format!("com/mojang/text2speech/{expected}/text2speech-{expected}.jar")
+    );
     assert!(nonnative
       .iter()
       .any(|a| a.path == "org/lwjgl/lwjgl/3.4.1/lwjgl-3.4.1-unsafe.jar"));

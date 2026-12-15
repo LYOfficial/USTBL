@@ -5,7 +5,7 @@
 use crate::error::USTBLResult;
 use crate::instance::helpers::client_json::McClientInfo;
 use crate::instance::helpers::loader::cleanroom::{
-  minimum_java, remove_legacy_libraries, runtime_version,
+  minimum_java, remove_legacy_libraries, restore_platform_libraries, runtime_version,
 };
 use crate::instance::models::misc::{Instance, ModLoaderType};
 use crate::instance::modpack::components::ResolvedProfile;
@@ -153,6 +153,7 @@ fn prepare_direct(client: &mut McClientInfo) -> USTBLResult<Runtime> {
     .java_version
     .get_or_insert_with(Default::default)
     .major_version = minimum;
+  restore_platform_libraries(client);
   remove_legacy_libraries(client);
   Ok(Runtime::Direct)
 }
