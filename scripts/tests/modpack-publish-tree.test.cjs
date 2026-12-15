@@ -66,7 +66,7 @@ const categorizeChanges = (changes, ghosts, previous, view, context) =>
 
 // Plan 《整合包发布三态与本地忽略》§3-§4 is the source of every expectation.
 // The starting state (§4 defaults) is worked out by the launcher and tested
-// in `src-tauri/src/instance/modpack_publish/defaults.rs`; the cases here
+// in `src-tauri/src/instance/modpack/core/defaults.rs`; the cases here
 // build the context and draft it hands over directly.
 
 const rule = (p, kind, state) => ({ path: p, kind, state });

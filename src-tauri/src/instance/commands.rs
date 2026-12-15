@@ -23,17 +23,6 @@ use crate::instance::helpers::misc::{
   migrate_selected_instance_id, owns_files, record_failed_preparation,
   refresh_and_update_instances, resolve_isolation, InstanceFolderCheck,
 };
-use crate::instance::helpers::modpack::base_store;
-use crate::instance::helpers::modpack::baseline::{hash_file, BaselineLoader, ModpackBaseline};
-use crate::instance::helpers::modpack::export::{
-  build_component_export, collect_modrinth_files, create_modpack_zip, generate_modrinth_manifest,
-  generate_multimc_instance_cfg, generate_multimc_manifest, list_files, validate_export_options,
-  ExportFormat, ExportModpackOptions,
-};
-use crate::instance::helpers::modpack::misc::ModpackMetaInfo;
-use crate::instance::helpers::modpack::multimc::snapshot::{
-  is_component_instance, ComponentSnapshot,
-};
 use crate::instance::helpers::mods::common::{
   compress_icon, get_mod_info_from_dir, get_mod_info_from_jar,
 };
@@ -50,12 +39,14 @@ use crate::instance::helpers::server::{
 use crate::instance::helpers::world::{load_level_data_from_nbt, load_world_info_from_dir};
 use crate::instance::models::misc::{
   Instance, InstanceError, InstanceOrigin, InstanceSubdirType, InstanceSummary, LocalModInfo,
-  ModLoader, ModLoaderStatus, ModLoaderType, ModpackFileList, ModpackOriginInput, OptiFine,
-  OriginPlatform, ResourcePackInfo, SchematicInfo, ScreenshotInfo, ShaderPackInfo,
+  ModLoader, ModLoaderStatus, ModLoaderType, ModpackOriginInput, OptiFine, OriginPlatform,
+  ResourcePackInfo, SchematicInfo, ScreenshotInfo, ShaderPackInfo,
 };
 use crate::instance::models::world::base::WorldInfo;
 use crate::instance::models::world::level::LevelData;
-use crate::instance::modpack_update::commands::store_instance;
+use crate::instance::modpack::core::base_store;
+use crate::instance::modpack::core::baseline::{hash_file, BaselineLoader, ModpackBaseline};
+use crate::instance::modpack::sync::commands::store_instance;
 use crate::launch::helpers::file_validator::{get_invalid_assets, get_invalid_library_files};
 use crate::launcher_config::helpers::misc::get_global_game_config;
 use crate::launcher_config::models::{GameConfig, GameDirectory, LauncherConfig};
@@ -70,7 +61,7 @@ use crate::tasks::download::{DownloadParam, DownloadTransferOptions};
 use crate::tasks::PTaskParam;
 use crate::utils::fs::{
   copy_whole_dir, create_url_shortcut, generate_unique_filename, get_files_with_regex,
-  get_subdirectories, path_within, same_existing_path, RemoveDirGuard,
+  get_subdirectories, same_existing_path, RemoveDirGuard,
 };
 use crate::utils::image::ImageWrapper;
 use crate::utils::web::fetch_json_with_fallbacks;
@@ -93,7 +84,6 @@ mod files;
 mod loader;
 mod local_content;
 mod manage;
-mod modpack;
 mod resources;
 mod worlds;
 
@@ -102,7 +92,6 @@ pub use files::*;
 pub use loader::*;
 pub use local_content::*;
 pub use manage::*;
-pub use modpack::*;
 pub use resources::*;
 pub use worlds::*;
 
@@ -142,19 +131,6 @@ mod ipc_path_tests {
         dir: other.0.clone(),
       }
     ));
-  }
-
-  #[test]
-  fn modpack_export_requires_a_new_zip_or_mrpack_destination() {
-    let dir = TempDir::new("modpack-export-destination");
-    assert!(validate_export_destination(&dir.0.join("pack.zip")).is_ok());
-    assert!(validate_export_destination(&dir.0.join("pack.mrpack")).is_ok());
-    assert!(validate_export_destination(&dir.0.join("pack.exe")).is_err());
-    assert!(validate_export_destination(Path::new("pack.zip")).is_err());
-
-    let existing = dir.0.join("existing.zip");
-    fs::write(&existing, b"existing").unwrap();
-    assert!(validate_export_destination(&existing).is_err());
   }
 }
 
@@ -310,7 +286,7 @@ mod origin_tests {
     assert_eq!(target.version_id, target.sha1);
     assert_eq!((target.label.as_str(), target.url.as_str()), ("1.0", ""));
     fs::remove_file(&source).unwrap();
-    let staged = crate::instance::modpack_update::sources::archive_path(&root, &target.sha1);
+    let staged = crate::instance::modpack::sync::sources::archive_path(&root, &target.sha1);
     assert_eq!(fs::read(&staged).unwrap(), b"abc");
     assert!(!staged.with_extension("zip.part").exists());
     let _ = fs::remove_dir_all(dir);

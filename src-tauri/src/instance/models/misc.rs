@@ -1,6 +1,6 @@
 use crate::instance::constants::INSTANCE_CFG_FILE_NAME;
 use crate::instance::helpers::game_version::{compare_game_versions, get_major_game_version};
-use crate::instance::helpers::modpack::multimc::snapshot::is_component_instance;
+use crate::instance::modpack::components::snapshot::is_component_instance;
 use crate::launcher_config::models::GameConfig;
 use crate::storage::{load_json_async, save_json_async};
 use serde::{Deserialize, Serialize};
@@ -179,7 +179,7 @@ impl InstanceSummary {
       spec_version_isolation: saved_spec_version_isolation(instance),
       modpack_version: instance.modpack_version.clone(),
       is_component_profile: is_component_instance(&instance.version_path),
-      campus_install_pending: crate::instance::modpack_core::layout::has_campus_install(
+      campus_install_pending: crate::instance::modpack::core::layout::has_campus_install(
         &instance.version_path,
       ),
       origin: instance.origin.clone(),
